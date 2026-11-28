@@ -36,9 +36,14 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .spacer{flex:1}
 .iconBtn{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--stone);display:grid;place-items:center;padding:0}
 .iconBtn svg{width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.iconBtn.off{opacity:.45}
-.iconBtn.off svg .x{display:block}
-.iconBtn svg .x{display:none;stroke:var(--danger)}
+#soundBtn .w1,#soundBtn .w2,#soundBtn .x{display:none}
+#soundBtn.snd-all .w1,#soundBtn.snd-all .w2,#soundBtn.snd-fx .w1{display:block}
+#soundBtn.snd-off .x{display:block;stroke:var(--danger)}
+#soundBtn.snd-off{opacity:.6}
+#score svg{width:15px;height:15px;fill:var(--gold);stroke:none}
+#coins{color:#ffe7a0;padding:0 10px 0 6px}
+#coins img{width:22px;height:22px}
+#coins.bump{animation:bump .45s}
 
 #res{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;flex:none}
 .res{position:relative;display:flex;align-items:center;justify-content:center;gap:4px;height:40px;border-radius:12px;background:linear-gradient(#2e2349,#251c3d);border:1px solid var(--line);overflow:hidden}
@@ -70,6 +75,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .room.visited .body{fill:#45357a;stroke:#9480d6}
 .room.safe .body{stroke:var(--moss);stroke-width:2.5}
 .room.adj .body{stroke:#ffb35c;stroke-width:3;animation:pulse 1.1s ease-in-out infinite}
+.room.adj.dark .body{stroke:#9a7fc0;stroke-dasharray:3 4;animation:none}
 .room.aimable .body{stroke:var(--danger);stroke-width:3;stroke-dasharray:4 3;animation:none}
 .room.inpath .body{fill:#7a2140;stroke:var(--danger);stroke-width:3}
 .room.reveal .body{fill:#3a1630;stroke:var(--danger)}
@@ -87,29 +93,34 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .mark{pointer-events:none}
 
 /* Senses strip */
-#status{display:flex;align-items:center;gap:6px;height:26px;flex:none}
-#senses{display:flex;gap:5px;min-width:0;flex:1;overflow:hidden}
-.sense{display:flex;align-items:center;gap:4px;height:24px;padding:0 9px 0 3px;border-radius:99px;font-size:12px;font-weight:900;white-space:nowrap;background:var(--stone);border:1px solid var(--line);animation:senseIn .4s cubic-bezier(.3,1.6,.5,1)}
-.sense img{width:19px;height:19px}
-.sense.stink{background:#3c3318;border-color:#8b7a2d;color:#e8f78a}
-.sense.draft{background:#17304a;border-color:#3a77ad;color:#bfe6ff}
-.sense.bat{background:#2a1a3e;border-color:#7b4fb3;color:#e2c8ff}
-.sense.quiet{color:var(--muted);padding-left:10px}
-@keyframes senseIn{from{transform:scale(.4);opacity:0}}
-#snore{display:flex;align-items:center;gap:5px;flex:none;font-size:11px;font-weight:900;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
-#snore .bar{width:64px;height:8px;border-radius:8px;background:#0006;border:1px solid var(--line);overflow:hidden}
+#senses{display:flex;gap:4px;flex:1;min-width:0;justify-content:center}
+.sense{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--stone);animation:senseIn .45s cubic-bezier(.3,1.6,.5,1),sensePulse 1.6s ease-in-out .5s infinite}
+.sense img{width:22px;height:22px}
+.sense.stink{background:#3c3318;border-color:#c9d84a}
+.sense.draft{background:#17304a;border-color:#5cb2ff}
+.sense.bat{background:#2a1a3e;border-color:#b07cff}
+@keyframes senseIn{from{transform:scale(.3);opacity:0}}
+@keyframes sensePulse{50%{box-shadow:0 0 0 4px #ffffff18}}
+#snore{position:absolute;left:50%;transform:translateX(-50%);bottom:6px;display:flex;align-items:center;gap:5px;font-size:10px;font-weight:900;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;pointer-events:none}
+#snore .bar{width:52px;height:7px;border-radius:8px;background:#0006;border:1px solid var(--line);overflow:hidden}
 #snore .bar u{display:block;height:100%;width:0;background:linear-gradient(90deg,#7c6cff,#ff7ab6);transition:width .3s}
 #snore.close .bar u{background:var(--danger);animation:blink .6s infinite}
 #snore.close{color:var(--danger)}
 @keyframes blink{50%{opacity:.4}}
 
+/* Message ticker: the latest message stays until the next one; tap for the full log */
+#ticker{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:5px 6px 5px 12px;border-radius:14px;background:#0d0818;border:1px solid var(--line);border-left-width:4px;text-align:left;font-size:13px;font-weight:800;line-height:1.28}
+#ticker.bad{border-color:var(--danger)}
+#ticker.good{border-color:var(--moss)}
+#ticker.flash{animation:tickFlash .7s ease-out}
+@keyframes tickFlash{from{background:#3a2a5e}}
+#tickText{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:pretty}
+#tickLog{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--stone);position:relative}
+#tickLog svg{width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:2.4;stroke-linecap:round}
+
 /* Board */
 #boardWrap{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
 #board{display:block;touch-action:none;border-radius:18px}
-#toast{position:absolute;left:50%;top:8px;transform:translate(-50%,-6px);width:max-content;max-width:min(94%,420px);padding:8px 13px;border-radius:14px;background:#0d0818e8;border:1px solid var(--line);font-weight:800;font-size:13.5px;line-height:1.3;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;text-wrap:balance;box-shadow:0 8px 24px #0008}
-#toast.show{opacity:1;transform:translate(-50%,0)}
-#toast.bad{border-color:var(--danger)}
-#toast.good{border-color:var(--moss)}
 
 /* Actions */
 #actions{display:flex;gap:8px;height:54px;flex:none}
@@ -118,9 +129,35 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .big:active{transform:translateY(3px);box-shadow:0 1px 0 #8f3606}
 .big img{width:30px;height:30px}
 .big.red{background:linear-gradient(#ff6b85,#d42a4c);box-shadow:0 4px 0 #7d1028,0 8px 18px #0006}
+.big.shop{flex:.55;background:linear-gradient(#ffd85a,#d99a12);box-shadow:0 4px 0 #7a5200,0 8px 18px #0006;color:#3a2200;text-shadow:none;font-size:15px}
+.big.shop img{width:26px;height:26px}
 .big.ghost{flex:.6;background:var(--stone);box-shadow:0 4px 0 #120c20;border:1px solid var(--line)}
 .big:disabled{filter:grayscale(.85) brightness(.7);cursor:default}
 .big .n{font-size:14px;opacity:.85}
+
+/* Bottom sheet: shop and message log */
+#sheet{position:fixed;inset:0;z-index:15;display:flex;align-items:flex-end;justify-content:center;background:#05020bb0}
+.sheetPanel{width:100%;max-width:560px;max-height:82%;overflow:auto;background:linear-gradient(#2a1f45,#1c1530);border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;
+  padding-block:14px calc(16px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));animation:sheetUp .28s cubic-bezier(.2,1.2,.4,1)}
+@keyframes sheetUp{from{transform:translateY(40%);opacity:0}}
+.sheetHead{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.sheetHead canvas{width:64px;height:64px;flex:none}
+.sheetHead h2{margin:0;font-size:20px;font-weight:900;color:#ffe3a3;text-wrap:balance}
+.sheetHead p{margin:2px 0 0;font-size:13px;font-weight:700;color:var(--muted);line-height:1.3}
+.sheetHead > div{flex:1;min-width:0}
+.shopRow{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.shopRow img{width:40px;height:40px}
+.shopRow b{display:block;font-size:15px}
+.shopRow small{display:block;font-size:12px;color:var(--muted);font-weight:700;line-height:1.3}
+.buy{display:flex;align-items:center;gap:4px;height:40px;min-width:76px;justify-content:center;padding:0 12px;border:0;border-radius:12px;font-weight:900;font-size:16px;font-variant-numeric:tabular-nums;background:linear-gradient(#ffd85a,#d99a12);color:#3a2200;box-shadow:0 3px 0 #7a5200}
+.buy img{width:20px;height:20px}
+.buy:active{transform:translateY(2px);box-shadow:0 1px 0 #7a5200}
+.buy:disabled{filter:grayscale(1) brightness(.6);box-shadow:none;cursor:default}
+.logList{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.logList li{padding:8px 10px;border-radius:10px;background:#0004;border-left:4px solid var(--line);font-size:13.5px;font-weight:700;line-height:1.35}
+.logList li.bad{border-left-color:var(--danger)}
+.logList li.good{border-left-color:var(--moss)}
+.logList li.sep{background:none;border:0;padding:6px 0 0;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);font-weight:900}
 
 /* Overlay */
 #overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
@@ -153,27 +190,32 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 <body>
 <div id="app">
   <div id="top">
-    <div class="pill" id="score"><img alt="" id="scoreIcon"><span id="scoreVal">0</span></div>
-    <div class="spacer"></div>
+    <div class="pill" id="score" title="Score"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><span id="scoreVal">0</span></div>
+    <button class="pill" id="coins" title="Gold coins. Tap to shop."><img alt="" id="coinIcon"><span id="coinVal">0</span></button>
+    <div id="senses" aria-live="polite"></div>
     <button class="iconBtn" id="helpBtn" aria-label="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.2.9-1.2 1.8"/><path d="M12 17h.01"/></svg></button>
-    <button class="iconBtn" id="musicBtn" aria-label="Music on or off"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/><path class="x" d="M3 3l18 18"/></svg></button>
-    <button class="iconBtn" id="sfxBtn" aria-label="Sound effects on or off"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M3 3l18 18"/></svg></button>
+    <button class="iconBtn snd-all" id="soundBtn" aria-label="Sound: music and effects"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="w1" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="w2" d="M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg></button>
   </div>
   <div id="res"></div>
   <div id="mapWrap">
     <svg id="map" aria-label="Cave map"></svg>
     <div id="roomName">Room<span>—</span></div>
     <div id="caveLvl">Cave<span>1</span></div>
-  </div>
-  <div id="status">
-    <div id="senses"></div>
     <div id="snore" title="When the nap meter fills, the Wumpus shuffles to a new room">Nap<div class="bar"><u></u></div></div>
   </div>
+  <button id="ticker" aria-label="Latest message. Tap to open the message log."><span id="tickText" aria-live="polite">Welcome to the cave.</span><span id="tickLog" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></span></button>
   <div id="boardWrap">
     <canvas id="board" aria-label="Gem board"></canvas>
-    <div id="toast" role="status" aria-live="polite"></div>
   </div>
   <div id="actions"></div>
+</div>
+
+<div id="sheet" hidden>
+  <div class="sheetPanel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheetHead"><canvas id="sheetArt" width="128" height="128"></canvas><div><h2 id="sheetTitle"></h2><p id="sheetSub"></p></div>
+      <button class="iconBtn" id="sheetClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="sheetBody"></div>
+  </div>
 </div>
 
 <div id="overlay">
@@ -351,6 +393,7 @@ const GEAR = ['torch', 'arrow', 'nose', 'rope', 'donut'];
 const COL = { torch: '#ff8a2a', arrow: '#36a8ff', nose: '#4fcf5c', gold: '#ffc933', rope: '#a874ff', donut: '#ff6fb5', stink: '#8a6b42', bat: '#3b3060' };
 const SHAPE = { torch: 'square', arrow: 'diamond', nose: 'circle', gold: 'hex', rope: 'oct', donut: 'circle', stink: 'blob', bat: 'square' };
 const NEED = { torch: 3, arrow: 6, nose: 4, rope: 12, donut: 12 };
+const PRICE = { torch: 2, arrow: 6, nose: 3, rope: 8, donut: 8 };
 const CAP = { torch: 6, arrow: 3, rope: 2, donut: 2 };
 
 function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
@@ -565,6 +608,19 @@ function drawWumpus(ctx, S, t, mood = 'idle', look = { x: 0, y: 0 }) {
     ctx.restore();
   }
 }
+function drawMole(ctx) {
+  ctx.beginPath(); ctx.ellipse(0, 10, 40, 36, 0, 0, TAU); ctx.fillStyle = '#7a5236'; ctx.fill(); outline(ctx, '#2e1a0c', 3.5);
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(30 * s, 34, 12, 7, 0.4 * s, 0, TAU); ctx.fillStyle = '#ffb7a0'; ctx.fill(); outline(ctx, '#2e1a0c', 2.5); }
+  ctx.beginPath(); ctx.ellipse(0, 18, 22, 16, 0, 0, TAU); ctx.fillStyle = '#c99a72'; ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillRect(-5, 22, 4.5, 7); ctx.fillRect(0.5, 22, 4.5, 7);
+  ctx.beginPath(); ctx.ellipse(0, 14, 10, 7, 0, 0, TAU); ctx.fillStyle = '#ff7aa2'; ctx.fill(); outline(ctx, '#7a1f3d', 2.5);
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(13 * s, -4, 10, 0, TAU); ctx.fillStyle = 'rgba(190,225,255,.55)'; ctx.fill(); outline(ctx, '#1a1a1a', 3); ctx.beginPath(); ctx.arc(13 * s + 1, -3, 2.4, 0, TAU); ctx.fillStyle = '#111'; ctx.fill(); }
+  ctx.beginPath(); ctx.moveTo(-3, -4); ctx.lineTo(3, -4); outline(ctx, '#1a1a1a', 3);
+  ctx.beginPath(); ctx.arc(0, -18, 26, Math.PI, 0); ctx.closePath(); ctx.fillStyle = '#ffc933'; ctx.fill(); outline(ctx, '#7a5200', 3);
+  ctx.fillStyle = '#ffe9a0'; ctx.fillRect(-32, -20, 64, 6); ctx.strokeRect(-32, -20, 64, 6);
+  ctx.fillStyle = '#fff4d6'; ctx.fillRect(-4, -54, 8, 12); ctx.strokeStyle = '#7a5200'; ctx.lineWidth = 2; ctx.strokeRect(-4, -54, 8, 12);
+  ctx.save(); ctx.translate(0, -58); ctx.scale(0.28, 0.28); flamePath(ctx); ctx.fillStyle = '#ffcc2e'; ctx.fill(); ctx.restore();
+}
 function sprite(drawFn, size, base) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const x = c.getContext('2d'); x.translate(size / 2, size / 2); x.scale(size / 100, size / 100);
@@ -580,6 +636,7 @@ function buildIcons() {
   IMG.hunter = sprite(drawHunter, 128).toDataURL();
   IMG.wumpus = sprite(x => { x.translate(0, 4); drawWumpus(x, 84, 0.6, 'idle'); }, 128).toDataURL();
   IMG.skull = IMG.wumpus;
+  IMG.mole = sprite(drawMole, 128).toDataURL();
 }
 
 /* ================================================================
@@ -594,7 +651,7 @@ const NAMES = ['Mossy Nook','Drippy Den','Snore Hollow','Echo Closet','Fungus Lo
 const G = {
   level: 1, score: 0, best: store.get('best', 0), room: 0, prev: 0, wumpus: 0, pits: [], bats: [],
   visited: new Set(), known: new Map(), wumpusSeen: -1,
-  res: { torch: 3, arrow: 1, rope: 0, donut: 0 }, charge: { torch: 0, arrow: 0, nose: 0, rope: 0, donut: 0 },
+  gold: 0, res: { torch: 3, arrow: 1, rope: 0, donut: 0 }, charge: { torch: 0, arrow: 0, nose: 0, rope: 0, donut: 0 },
   snore: 0, snorePeriod: 14, mode: 'title', aim: [], danger: { wumpus: false, pit: false, bat: false }, turns: 0, rooms: 0, kills: 0
 };
 let busy = false;
@@ -741,7 +798,7 @@ async function trySwap(a, b) {
   }
   G.turns++;
   const combo = await resolveBoard([a, b]);
-  if (combo >= 3) toast(pick(['Cave-tastic!', 'Stalag-MIGHTY!', 'Rock and roll!', 'Gem avalanche!', 'Wumpus would be proud. (It would not.)']) + ` ×${combo}`, 'good', 1200);
+  if (combo >= 3) parts.push({ kind: 'text', text: pick(['Cave-tastic!', 'Stalag-MIGHTY!', 'Rock and roll!', 'Gem avalanche!']) + ` ×${combo}`, x: N / 2, y: N / 2, vy: -0.6, life: 0, max: 1.4, color: '#ffd23a', size: 0.62 });
   if (G.mode === 'play') await endTurn();
   busy = false;
 }
@@ -858,7 +915,7 @@ async function endTurn() {
       anims.push(tween(t, { x: cc, y: rr }, 220, ease.back), tween(o, { x: c, y: r }, 220, ease.back));
     }
     await Promise.all(anims);
-    if (findRuns().length) { toast('The bats flapped a match for you. Thanks, bats!', 'good', 1200); await resolveBoard(null); }
+    if (findRuns().length) { toast('The bats flapped a match for you. Thanks, bats!', 'good'); await resolveBoard(null); }
   }
   G.snore++; updateSnore();
   if (G.snore >= G.snorePeriod) await wumpusWander();
@@ -1026,7 +1083,7 @@ function cellAt(e) {
 }
 function clearHint() { hintPair = null; lastInput = performance.now(); }
 canvas.addEventListener('pointerdown', e => {
-  clearHint(); Sound.init(); hideToast();
+  clearHint(); Sound.init();
   if (busy || G.mode !== 'play') { if (G.mode === 'aim') toast('Aiming! Tap rooms on the map, or Cancel.'); return; }
   const p = cellAt(e); if (!p) return;
   drag = { p, x: e.clientX, y: e.clientY, moved: false };
@@ -1128,6 +1185,7 @@ function updateMap() {
     const cl = g.classList;
     cl.toggle('visited', G.visited.has(i));
     cl.toggle('adj', G.mode === 'play' && adj.includes(i));
+    cl.toggle('dark', G.mode === 'play' && adj.includes(i) && G.res.torch <= 0);
     cl.toggle('safe', G.known.get(i) === 'safe' && !G.visited.has(i));
     cl.toggle('inpath', G.mode === 'aim' && G.aim.includes(i));
     cl.toggle('aimable', G.mode === 'aim' && G.aim.length < 3 && ADJ[aimLast].includes(i) && i !== G.room && !G.aim.includes(i));
@@ -1171,10 +1229,20 @@ function onRoomTap(i) {
    Game flow
    ================================================================ */
 async function moveTo(i) {
-  if (G.res.torch <= 0) { Sound.sfx('bad'); toast('Too dark to walk! Match 3 torch gems to light a torch.', 'bad'); bumpChip('torch'); return; }
   busy = true; selected = null;
-  G.res.torch--; updateHUD(); Sound.sfx('step');
-  await enterRoom(i);
+  let target = i;
+  if (G.res.torch > 0) { G.res.torch--; }
+  else {
+    // No torch: you can still go, but you are noisy and might bumble into the wrong room.
+    bumpChip('torch'); Sound.sfx('thunk'); buzz(40);
+    G.snore += 2; updateSnore();
+    if (Math.random() < 1 / 3) {
+      target = pick(ADJ[G.room].filter(r => r !== i));
+      toast(`Stumbling in the dark... oops! You bumbled into Room ${target + 1} instead of Room ${i + 1}.`, 'bad');
+    } else toast('You stumble through the dark, banging your shins. The noise makes the Wumpus stir.', 'bad');
+  }
+  updateHUD(); Sound.sfx('step');
+  await enterRoom(target);
   if (G.mode === 'play') { G.snore++; updateSnore(); if (G.snore >= G.snorePeriod) await wumpusWander(); }
   busy = false;
 }
@@ -1210,9 +1278,12 @@ async function enterRoom(i) {
 async function arrived(msg) {
   computeDanger(); updateMap(); renderSenses(); updateHUD();
   if (msg) toast(msg);
-  else if (G.danger.wumpus) toast(pick(['Something stinks. Like, REALLY stinks. The Wumpus is next door!', 'Phew! That smell can only mean one thing: Wumpus nearby.', 'Your eyes water. A Wumpus is lurking in a room next door.']), 'bad', 2600);
-  else if (G.danger.pit) toast(pick(['A chilly draft... there is a pit next door.', 'Brrr. Wind is whistling up from a pit nearby.']), '', 2200);
-  else if (G.danger.bat) toast(pick(['Flap flap flap. Bats are roosting next door.', 'You hear tiny giggles and flapping. Bats nearby!']), '', 2200);
+  const bits = [];
+  if (G.danger.wumpus) bits.push(pick(['Something stinks. Like, REALLY stinks. The Wumpus is next door!', 'That smell can only mean one thing: Wumpus next door.', 'Your eyes water. A Wumpus is lurking next door.']));
+  if (G.danger.pit) bits.push(pick(['A chilly draft: there is a pit next door.', 'Wind whistles up from a pit next door.']));
+  if (G.danger.bat) bits.push(pick(['Flap flap flap. Bats roost next door.', 'Tiny giggles and flapping: bats next door.']));
+  if (bits.length) toast(`Room ${G.room + 1}: ${bits.join(' ')}`, G.danger.wumpus || G.danger.pit ? 'bad' : '');
+  else toast(`Room ${G.room + 1}, ${NAMES[G.room]}. All quiet. Suspiciously quiet.`);
   if (G.danger.wumpus) await infest('stink', 3);
   if (G.danger.bat) await infest('bat', 2);
 }
@@ -1256,6 +1327,7 @@ function sniff() {
 }
 
 function award(g) {
+  if (g.gold) { G.gold += g.gold; updateCoins(true); }
   for (const type of GEAR) {
     const n = g[type] || 0; if (!n) continue;
     G.charge[type] += n; let got = 0;
@@ -1343,14 +1415,14 @@ async function die(cause) {
 function saveBest() { if (G.score > G.best) { G.best = G.score; store.set('best', G.best); } }
 
 async function nextCave() {
-  hideOverlay(); G.level++; await beginCave();
+  hideOverlay(); G.level++; logSep(`Cave ${G.level}`); await beginCave();
   toast(`Cave ${G.level}. More pits, grumpier Wumpus. Good luck!`, '', 2400);
 }
 async function startGame() {
   Sound.init(); Sound.setMood('play');
   hideOverlay();
-  Object.assign(G, { level: 1, score: 0, res: { torch: 3, arrow: 1, rope: 0, donut: 0 }, charge: { torch: 0, arrow: 0, nose: 0, rope: 0, donut: 0 }, turns: 0, kills: 0 });
-  addScore(0);
+  Object.assign(G, { level: 1, score: 0, gold: 0, res: { torch: 3, arrow: 1, rope: 0, donut: 0 }, charge: { torch: 0, arrow: 0, nose: 0, rope: 0, donut: 0 }, turns: 0, kills: 0 });
+  addScore(0); updateCoins(false); msgLog.length = 0; logSep('Cave 1');
   await beginCave();
   toast('Find the Wumpus and shoot it. Match gems to gather gear. Sniff carefully!', '', 3200);
 }
@@ -1369,7 +1441,7 @@ async function beginCave() {
    HUD
    ================================================================ */
 function buildHUD() {
-  $('#scoreIcon').src = IMG.gold;
+  $('#coinIcon').src = IMG.gold;
   const wrap = $('#res'); wrap.textContent = '';
   const labels = { torch: 'Torches: walk to a room', arrow: 'Arrows: shoot the Wumpus', nose: 'Sniff charge: reveals a nearby room', rope: 'Ropes: survive a pit', donut: 'Donuts: bribe the Wumpus' };
   for (const t of GEAR) {
@@ -1386,7 +1458,13 @@ function updateHUD() {
     d.querySelector('u').style.width = (G.charge[t] / NEED[t] * 100) + '%';
     d.classList.toggle('empty', (t === 'torch' || t === 'arrow') && G.res[t] === 0);
   }
+  updateCoins(false);
   renderActions();
+  if (roomEls.length && G.mode === 'play') for (const r of ADJ[G.room]) roomEls[r] && roomEls[r].classList.toggle('dark', G.res.torch <= 0);
+}
+function updateCoins(bump) {
+  $('#coinVal').textContent = G.gold;
+  if (bump) { const c = $('#coins'); c.classList.remove('bump'); c.getBoundingClientRect(); c.classList.add('bump'); }
 }
 function bumpChip(t) { const d = document.getElementById('res-' + t); if (!d) return; d.classList.remove('bump'); d.getBoundingClientRect(); d.classList.add('bump'); }
 function chipPop(t, text) {
@@ -1401,12 +1479,11 @@ function updateSnore() {
 }
 function renderSenses() {
   const s = $('#senses'); s.textContent = '';
-  const add = (cls, img, text) => { const d = document.createElement('div'); d.className = 'sense ' + cls; if (img) { const i = document.createElement('img'); i.src = img; i.alt = ''; d.appendChild(i); } d.appendChild(document.createTextNode(text)); s.appendChild(d); };
   if (G.mode === 'title') return;
-  if (G.danger.wumpus) add('stink', IMG.stink, 'Stinky');
-  if (G.danger.pit) add('draft', IMG.draft, 'Drafty');
-  if (G.danger.bat) add('bat', IMG.bat, 'Flappy');
-  if (!s.children.length) add('quiet', null, 'All quiet. Suspiciously quiet.');
+  const add = (cls, img, label) => { const d = document.createElement('div'); d.className = 'sense ' + cls; d.title = label; d.setAttribute('role', 'img'); d.setAttribute('aria-label', label); const i = document.createElement('img'); i.src = img; i.alt = ''; d.appendChild(i); s.appendChild(d); };
+  if (G.danger.wumpus) add('stink', IMG.stink, 'Stinky: the Wumpus is next door');
+  if (G.danger.pit) add('draft', IMG.draft, 'Drafty: a pit is next door');
+  if (G.danger.bat) add('bat', IMG.bat, 'Flappy: bats are next door');
 }
 function renderActions() {
   const a = $('#actions'); a.textContent = '';
@@ -1415,15 +1492,102 @@ function renderActions() {
     btn('ghost', 'Cancel', cancelAim);
     btn('red', `Fire <span class="n">${G.aim.length}/3 rooms</span>`, fire, !G.aim.length);
   } else {
+    btn('shop', `<img alt="" src="${IMG.gold}">Shop`, openShop, G.mode !== 'play');
     btn('', `<img alt="" src="${IMG.arrow}">Shoot <span class="n">×${G.res.arrow}</span>`, startAim, G.mode !== 'play' || G.res.arrow <= 0);
   }
 }
-let toastTimer = null;
-function hideToast() { clearTimeout(toastTimer); $('#toast').className = ''; }
-function toast(msg, kind = '', ms = 2000) {
-  const t = $('#toast'); t.textContent = msg; t.className = 'show ' + kind;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, ms);
+const msgLog = [];
+let msgQ = [], msgHoldUntil = 0, msgTimer = null;
+// Every message is kept in the log. The ticker shows each one for at least 2.2s, then it stays until the next arrives.
+function toast(msg, kind = '') {
+  msgLog.push({ msg, kind });
+  if (msgLog.length > 60) msgLog.shift();
+  msgQ.push({ msg, kind });
+  if (msgQ.length > 3) msgQ.splice(0, msgQ.length - 3);
+  pumpMsg();
 }
+function logSep(label) { msgLog.push({ msg: label, kind: 'sep' }); }
+function pumpMsg() {
+  if (msgTimer || !msgQ.length) return;
+  msgTimer = setTimeout(() => {
+    msgTimer = null;
+    const m = msgQ.shift(); if (!m) return;
+    const t = $('#ticker');
+    $('#tickText').textContent = m.msg;
+    t.className = m.kind;
+    t.getBoundingClientRect(); t.classList.add('flash');
+    msgHoldUntil = performance.now() + 2200;
+    pumpMsg();
+  }, Math.max(0, msgHoldUntil - performance.now()));
+}
+
+/* ---------- bottom sheet: shop + log ---------- */
+const sheet = $('#sheet');
+function openSheet(title, sub, art, bodyFn) {
+  $('#sheetTitle').textContent = title; $('#sheetSub').textContent = sub;
+  const c = $('#sheetArt'), x = c.getContext('2d');
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 128, 128); x.translate(64, 64); x.scale(1.28, 1.28); art(x);
+  bodyFn($('#sheetBody'));
+  sheet.hidden = false;
+  setTimeout(() => $('#sheetClose').focus({ preventScroll: true }), 30);
+}
+function closeSheet() { sheet.hidden = true; }
+$('#sheetClose').addEventListener('click', () => { Sound.sfx('tick'); closeSheet(); });
+sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
+
+const WARES = [
+  ['torch', 'Torch', 'Walk to a room without stumbling.'],
+  ['arrow', 'Arrow', 'Crooked enough to fly through 3 rooms.'],
+  ['nose', 'Sniff', 'Smell what is in a nearby room, right now.'],
+  ['rope', 'Rope', 'Catches you once if you fall into a pit.'],
+  ['donut', 'Donut', 'The Wumpus will take this instead of you.']
+];
+function openShop() {
+  if (busy || G.mode !== 'play') { toast('The shop is closed while things are happening.'); return; }
+  Sound.init(); Sound.sfx('click');
+  openSheet("Moe the Mole's Gear Cart", pick(['"Gold for gear. No refunds. No questions. Some sniffing."', '"Fresh torches! Slightly used arrows! Donuts of uncertain age!"', '"I dug here special, just for you. Buy something."']), drawMole, renderShop);
+}
+function renderShop(body) {
+  body.textContent = '';
+  const head = document.createElement('div'); head.className = 'shopRow'; head.style.borderTop = '0';
+  head.innerHTML = `<img alt="" src="${IMG.gold}"><div><b>You have ${G.gold} gold</b><small>Match gold gems to earn more. Every gold gem is 1 coin.</small></div><span></span>`;
+  body.appendChild(head);
+  for (const [t, name, desc] of WARES) {
+    const row = document.createElement('div'); row.className = 'shopRow';
+    const owned = t === 'nose' ? '' : ` · have ${G.res[t]}/${CAP[t]}`;
+    row.innerHTML = `<img alt="" src="${IMG[t]}"><div><b></b><small></small></div>`;
+    row.querySelector('b').textContent = name; row.querySelector('small').textContent = desc + owned;
+    const full = t !== 'nose' && G.res[t] >= CAP[t];
+    const b = document.createElement('button'); b.className = 'buy';
+    b.innerHTML = full ? 'Full' : `<img alt="" src="${IMG.gold}">${PRICE[t]}`;
+    b.disabled = full || G.gold < PRICE[t];
+    b.setAttribute('aria-label', full ? `${name}: full` : `Buy ${name} for ${PRICE[t]} gold`);
+    b.addEventListener('click', () => buy(t, name));
+    row.appendChild(b); body.appendChild(row);
+  }
+}
+function buy(t, name) {
+  if (G.gold < PRICE[t]) return;
+  if (t !== 'nose' && G.res[t] >= CAP[t]) return;
+  G.gold -= PRICE[t];
+  if (t === 'nose') { closeSheet(); sniff(); }
+  else { G.res[t]++; chipPop(t, '+1'); Sound.sfx('gain'); toast(`Moe hands you a ${name.toLowerCase()}. "Pleasure doing business."`, 'good'); renderShop($('#sheetBody')); }
+  updateHUD(); updateMap();
+}
+$('#coins').addEventListener('click', openShop);
+function openLog() {
+  Sound.init(); Sound.sfx('tick');
+  openSheet('Cave diary', 'Everything that happened, newest first.', x => { x.scale(0.9, 0.9); drawHunter(x); }, body => {
+    body.textContent = '';
+    const ul = document.createElement('ul'); ul.className = 'logList';
+    const items = msgLog.slice().reverse();
+    if (!items.length) { const li = document.createElement('li'); li.textContent = 'Nothing yet. Go poke around.'; ul.appendChild(li); }
+    for (const m of items) { const li = document.createElement('li'); li.className = m.kind; li.textContent = m.msg; ul.appendChild(li); }
+    body.appendChild(ul);
+  });
+}
+$('#ticker').addEventListener('click', openLog);
 
 /* ================================================================
    Overlay (title / win / lose / help)
@@ -1466,13 +1630,16 @@ function howtoHTML() {
   return `<h2>The hunt</h2>
   <p>${i('wumpus')}<span>A Wumpus lives in this 20-room cave. Find it and shoot it with an arrow.</span></p>
   <p>${i('hunter')}<span>Tap a glowing room on the map to walk there. Each step burns a torch.</span></p>
+  <p>${i('torch')}<span>Out of torches? You can still stumble in the dark, but you might end up in the wrong room, and the racket wakes the Wumpus sooner.</span></p>
   <div class="sep"></div><h2>Match gems for gear</h2>
   <p>${i('torch')}<span>3 torch gems light a torch.</span></p>
   <p>${i('arrow')}<span>6 arrow gems fletch an arrow.</span></p>
   <p>${i('nose')}<span>4 noses sniff out what is in a nearby room.</span></p>
   <p>${i('rope')}<span>12 rope gems braid a rope that saves you from one pit.</span></p>
   <p>${i('donut')}<span>12 donut gems bake a donut. Walk into the Wumpus with one and it takes the bribe.</span></p>
-  <p>${i('gold')}<span>Gold is points. Match 4 for a line blaster, 5 or an L-shape for a bomb.</span></p>
+  <p>${i('gold')}<span>Each gold gem is a coin. Spend coins at Moe the Mole's shop on torches, arrows, sniffs, ropes and donuts.</span></p>
+  <p>${i('gold')}<span>Match 4 for a line blaster, 5 or an L-shape for a bomb.</span></p>
+  <p>${i('hunter')}<span>Missed a message? Tap the message bar under the map to read the cave diary.</span></p>
   <div class="sep"></div><h2>Your board warns you</h2>
   <p>${i('stink')}<span>Stink clouds on the board: the Wumpus is next door.</span></p>
   <p>${i('bat')}<span>Bats on the board: a bat roost is next door. Bats carry you off.</span></p>
@@ -1491,9 +1658,20 @@ $('#helpBtn').addEventListener('click', () => {
   if (G.mode === 'over') return;
   showOverlay({ mood: 'sleep', title: 'How to play', small: true, text: '', howto: true, main: ['Back to the cave', hideOverlay] });
 });
-const syncAudioBtns = () => { $('#musicBtn').classList.toggle('off', !Sound.musicOn); $('#sfxBtn').classList.toggle('off', !Sound.sfxOn); };
-$('#musicBtn').addEventListener('click', () => { Sound.init(); Sound.toggleMusic(); syncAudioBtns(); });
-$('#sfxBtn').addEventListener('click', () => { Sound.init(); Sound.toggleSfx(); syncAudioBtns(); Sound.sfx('click'); });
+const syncAudioBtns = () => {
+  const b = $('#soundBtn'), st = Sound.musicOn && Sound.sfxOn ? 'all' : Sound.sfxOn ? 'fx' : Sound.musicOn ? 'all' : 'off';
+  b.className = 'iconBtn snd-' + st;
+  b.setAttribute('aria-label', { all: 'Sound: music and effects', fx: 'Sound: effects only', off: 'Sound: muted' }[st]);
+  return st;
+};
+$('#soundBtn').addEventListener('click', () => {
+  Sound.init();
+  const st = syncAudioBtns();
+  if (st === 'all') { if (Sound.musicOn) Sound.toggleMusic(); if (!Sound.sfxOn) Sound.toggleSfx(); }
+  else if (st === 'fx') { Sound.toggleSfx(); }
+  else { if (!Sound.musicOn) Sound.toggleMusic(); if (!Sound.sfxOn) Sound.toggleSfx(); }
+  syncAudioBtns(); Sound.sfx('click');
+});
 document.addEventListener('visibilitychange', () => { document.hidden ? Sound.suspend() : Sound.resume(); });
 
 /* ================================================================
