@@ -291,6 +291,29 @@ namespace AlliePack.Tests
         }
 
         [Fact]
+        public void CopyFiles_LongDirectoryId_ShortenedEverywhereItIsReferenced()
+        {
+            string longDir = "INSTALLDIR." + new string('x', 80);
+            var doc = TwoFileDoc(longDir, "BINDIR");
+            var extras = new InstallerExtras();
+            extras.CopyFiles.Add(("apFile1", "VB6.EXE", "VB6Ex-Host.exe", "[INSTALLDIR]\\A.exe"));
+            extras.Apply(doc);
+
+            // --export-wxs shortens over-long Ids after the extras are applied.
+            InstallerBuilder.ShortenLongIds(doc);
+
+            string shortDir = (string)doc.Descendants(Wix + "Directory").First().Attribute("Id")!;
+            Assert.NotEqual(longDir, shortDir);
+            Assert.Equal(shortDir, (string?)doc.Descendants(Wix + "CopyFile").Single().Attribute("DestinationDirectory"));
+            Assert.Equal($"[{shortDir}]VB6Ex-Host.exe",
+                (string?)ComponentById(doc, "apCopy1").Element(Wix + "RegistryValue")!.Attribute("Value"));
+            string script = doc.Descendants(Wix + "CustomAction").Single().Value;
+            Assert.Contains($"apCheckCopy(\"apCopy1\", \"{shortDir}\", ", script);
+            Assert.DoesNotContain(longDir, script);
+            Assert.DoesNotContain("[", script);
+        }
+
+        [Fact]
         public void CopyFiles_AnchorInNoFeature_Throws()
         {
             var doc = TwoFileDoc("INSTALLDIR", "BINDIR");

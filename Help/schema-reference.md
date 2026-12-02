@@ -345,7 +345,7 @@ folder is final) decides, for each entry being installed:
 | No file named `destinationName` | Copy made; removed on uninstall. |
 | A file named `destinationName` that is not this product's | Left alone, never overwritten or removed. |
 | This product's copy (repair) | Copied again; removed on uninstall. |
-| A copy that an older version being replaced by a major upgrade will remove | Copied again after the old version is removed; removed on uninstall. This includes versions built before this check existed. |
+| A copy that an older version, installed in the same folder and being replaced by a major upgrade, will remove | Copied again after the old version is removed; removed on uninstall. This includes versions built before this check existed. |
 
 The check runs in the install sequence, so it also runs in silent installs, and its decisions are in
 a verbose log (`copyFiles:` lines).  If it cannot tell whose a file is, it leaves the file alone.

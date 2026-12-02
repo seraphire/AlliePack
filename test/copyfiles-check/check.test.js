@@ -19,8 +19,10 @@ const source = fs.readFileSync(path.join(__dirname, "../../src/AlliePack/CopyFil
 const DIR = "C:\\VB6\\";
 const COPIES = 'apCheckCopy("apCopy1", "INSTALLDIR", "VB6.EXE", "VB6Ex-Host.exe");';
 
-// files: set of existing paths (upper-cased).  oldProducts: { code: { rows, installed } } where
-// rows are RemoveFile rows [ComponentId, FileName, DirProperty, InstallMode] in the old package.
+// files: existing paths.  oldProducts: { code: { rows, components, paths } } where rows are the old
+// package's RemoveFile rows [ComponentId, FileName, DirProperty, InstallMode], components its
+// Component rows [ComponentId, Attributes, KeyPath, Directory_], and paths the key paths of the
+// components that product has installed.
 function run({ files = [], requested = 3, installed = null, upgrade = [], oldProducts = {}, failPackage = false }) {
     const existing = new Set(files.map(f => f.toUpperCase()));
     const absent = [];
@@ -32,9 +34,16 @@ function run({ files = [], requested = 3, installed = null, upgrade = [], oldPro
         OpenDatabase: (pkg, mode) => {
             if (failPackage) throw new Error("access denied");
             assert.strictEqual(mode, 0);
-            const rows = oldProducts[pkg.replace(/\.msi$/, "")].rows;
+            const old = oldProducts[pkg.replace(/\.msi$/, "")];
             return {
-                OpenView: () => {
+                OpenView: sql => {
+                    let rows;
+                    if (/FROM `RemoveFile`, `Component`/.test(sql)) rows = old.rows;
+                    else {
+                        const m = /FROM `Component` WHERE `Directory_` = '(\w+)'$/.exec(sql);
+                        assert(m, sql);
+                        rows = (old.components || []).filter(c => c[3] === m[1]);
+                    }
                     let i = 0;
                     return {
                         Execute: () => {},
@@ -44,7 +53,7 @@ function run({ files = [], requested = 3, installed = null, upgrade = [], oldPro
                 },
             };
         },
-        ComponentPath: (code, componentId) => oldProducts[code].installed.includes(componentId) ? DIR + "x" : "",
+        ComponentPath: (code, componentId) => (oldProducts[code].paths || {})[componentId] || "",
     };
     function record(row) {
         return { StringData: n => String(row[n - 1]), IntegerData: n => Number(row[n - 1]) };
@@ -67,6 +76,18 @@ function run({ files = [], requested = 3, installed = null, upgrade = [], oldPro
 
 const SRC = DIR + "VB6.EXE", DEST = DIR + "VB6Ex-Host.exe";
 const OLD = "{11111111-1111-1111-1111-111111111111}";
+// An old version built with this check: the owner component {C0} (registry key path) and the
+// anchor {ANCHOR} (file key path) in INSTALLDIR, installed in oldDir.
+function oldOwner(ownsCopy, oldDir = DIR) {
+    const paths = { "{ANCHOR}": oldDir + "VB6Ex.exe" };
+    if (ownsCopy) paths["{C0}"] = "02:\\Software\\AlliePack\\CopyFiles\\X\\INSTALLDIR\\VB6Ex-Host.exe";
+    return {
+        rows: [["{C0}", "VB6Ex-Host.exe", "INSTALLDIR", 2]],
+        components: [["{C0}", 4, "apCopy1Reg", "INSTALLDIR"], ["{ANCHOR}", 0, "apFile1", "INSTALLDIR"]],
+        paths,
+    };
+}
+
 const cases = {
     "script holds no square brackets (Windows Installer could format them)"() {
         assert(!/[\[\]]/.test(fs.readFileSync(path.join(__dirname, "../../src/AlliePack/CopyFilesCheck.js"), "utf8")));
@@ -94,34 +115,41 @@ const cases = {
         assert(run({ files: [SRC, DEST], requested: 2 }).copied);
     },
     "major upgrade from a version that made the copy: copied again"() {
-        assert(run({
-            files: [SRC, DEST], upgrade: [OLD],
-            oldProducts: { [OLD]: { rows: [["{C0}", "VB6Ex-Host.exe", "INSTALLDIR", 2]], installed: ["{C0}"] } },
-        }).copied);
+        assert(run({ files: [SRC, DEST], upgrade: [OLD], oldProducts: { [OLD]: oldOwner(true) } }).copied);
     },
     "major upgrade from a pre-#60 version (removal in the anchor component): copied again"() {
         assert(run({
             files: [SRC, DEST], upgrade: [OLD],
-            oldProducts: { [OLD]: { rows: [["{ANCHOR}", "VB6EX-~1.EXE|VB6Ex-Host.exe", "INSTALLDIR", 2]], installed: ["{ANCHOR}"] } },
+            oldProducts: { [OLD]: {
+                rows: [["{ANCHOR}", "VB6EX-~1.EXE|VB6Ex-Host.exe", "INSTALLDIR", 2]],
+                components: [["{ANCHOR}", 0, "apFile1", "INSTALLDIR"]],
+                paths: { "{ANCHOR}": DIR + "VB6Ex.exe" },
+            } },
         }).copied);
     },
     "major upgrade where the old version found a foreign file: still left alone"() {
-        assert(!run({
-            files: [SRC, DEST], upgrade: [OLD],
-            oldProducts: { [OLD]: { rows: [["{C0}", "VB6Ex-Host.exe", "INSTALLDIR", 2]], installed: [] } },
-        }).copied);
+        assert(!run({ files: [SRC, DEST], upgrade: [OLD], oldProducts: { [OLD]: oldOwner(false) } }).copied);
     },
-    "major upgrade, old version removes the name in another folder: foreign here"() {
-        assert(!run({
-            files: [SRC, DEST], upgrade: [OLD],
-            oldProducts: { [OLD]: { rows: [["{C0}", "VB6Ex-Host.exe", "BINDIR", 2]], installed: ["{C0}"] } },
-        }).copied);
+    "major upgrade, old version installed in another folder: foreign here"() {
+        assert(!run({ files: [SRC, DEST], upgrade: [OLD], oldProducts: { [OLD]: oldOwner(true, "D:\\Other\\") } }).copied);
+    },
+    "major upgrade, old folder cannot be established: foreign"() {
+        const old = oldOwner(true);
+        old.components = old.components.filter(c => c[0] !== "{ANCHOR}");
+        assert(!run({ files: [SRC, DEST], upgrade: [OLD], oldProducts: { [OLD]: old } }).copied);
+    },
+    "major upgrade, old folder differs only in case: ours"() {
+        assert(run({ files: [SRC, DEST], upgrade: [OLD], oldProducts: { [OLD]: oldOwner(true, DIR.toLowerCase()) } }).copied);
+    },
+    "major upgrade, old version removes the name in another directory Id: foreign here"() {
+        const old = oldOwner(true);
+        old.rows = [["{C0}", "VB6Ex-Host.exe", "BINDIR", 2]];
+        assert(!run({ files: [SRC, DEST], upgrade: [OLD], oldProducts: { [OLD]: old } }).copied);
     },
     "major upgrade, old version removes it only on install: foreign"() {
-        assert(!run({
-            files: [SRC, DEST], upgrade: [OLD],
-            oldProducts: { [OLD]: { rows: [["{C0}", "VB6Ex-Host.exe", "INSTALLDIR", 1]], installed: ["{C0}"] } },
-        }).copied);
+        const old = oldOwner(true);
+        old.rows = [["{C0}", "VB6Ex-Host.exe", "INSTALLDIR", 1]];
+        assert(!run({ files: [SRC, DEST], upgrade: [OLD], oldProducts: { [OLD]: old } }).copied);
     },
     "major upgrade, old package unreadable: does not copy over the file"() {
         const r = run({ files: [SRC, DEST], upgrade: [OLD], failPackage: true });

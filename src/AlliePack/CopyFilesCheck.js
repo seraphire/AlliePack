@@ -39,10 +39,32 @@ function apLongName(value) {
     return bar < 0 ? value : value.substring(bar + 1);
 }
 
+// Folder the old product resolved dirProperty to, from its own registration: the directory of
+// the key path of an installed component in that directory whose key path is a file (the anchor
+// file's component always is).  Null when it cannot be established.
+function apOldDirectory(installer, db, code, dirProperty) {
+    var view = db.OpenView(
+        "SELECT `ComponentId`, `Attributes`, `KeyPath` FROM `Component` WHERE `Directory_` = '" + dirProperty + "'");
+    view.Execute();
+    var result = null;
+    for (var rec = view.Fetch(); rec != null && result == null; rec = view.Fetch()) {
+        var componentId = rec.StringData(1), attributes = rec.IntegerData(2);
+        if (componentId == "" || rec.StringData(3) == "") continue;      // unregistered, or folder key path
+        if ((attributes & 4) != 0 || (attributes & 32) != 0) continue;   // registry or ODBC key path
+        var path = "";
+        try { path = installer.ComponentPath(code, componentId); } catch (e) { path = ""; }
+        var slash = path.lastIndexOf("\\");
+        if (slash >= 0) result = path.substring(0, slash + 1);
+    }
+    view.Close();
+    return result;
+}
+
 // True when a product listed in WIX_UPGRADE_DETECTED (about to be removed by this major upgrade)
-// will delete destName from the directory property dirProperty on uninstall: its cached package
-// has a RemoveFile row for that name and directory, on a component that product has installed.
-function apRemovedByUpgrade(dirProperty, destName) {
+// will delete the file at dir + destName on uninstall: its cached package has a RemoveFile row for
+// that name in dirProperty, on a component that product has installed, and that product resolved
+// dirProperty to the same folder as this install.  Anything it cannot establish counts as false.
+function apRemovedByUpgrade(dirProperty, dir, destName) {
     var codes = String(Session.Property("WIX_UPGRADE_DETECTED")) + ";";
     var installer = Session.Installer;
     for (var semi = codes.indexOf(";"); semi >= 0; codes = codes.substring(semi + 1), semi = codes.indexOf(";")) {
@@ -59,13 +81,17 @@ function apRemovedByUpgrade(dirProperty, destName) {
             if ((rec.IntegerData(4) & 2) == 0) continue;                 // not removed on uninstall
             if (rec.StringData(3) != dirProperty) continue;
             if (apLongName(rec.StringData(2)).toUpperCase() != destName.toUpperCase()) continue;
-            if (componentId == "") { found = true; continue; }           // unregistered component: assume installed
+            if (componentId == "") continue;                             // unregistered: cannot tell
             var path = "";
             try { path = installer.ComponentPath(code, componentId); } catch (e) { path = ""; }
             if (path != "") found = true;
         }
         view.Close();
-        if (found) return true;
+        if (!found) continue;
+
+        // Same directory Id is not the same folder: the old version may have been installed elsewhere.
+        var oldDir = apOldDirectory(installer, db, code, dirProperty);
+        if (oldDir != null && oldDir.toUpperCase() == dir.toUpperCase()) return true;
     }
     return false;
 }
@@ -83,7 +109,7 @@ function apCheckCopy(component, dirProperty, sourceName, destName) {
     try {
         if (!apFileExists(dir + sourceName))
             reason = "source " + dir + sourceName + " is missing";
-        else if (apFileExists(dir + destName) && !apRemovedByUpgrade(dirProperty, destName))
+        else if (apFileExists(dir + destName) && !apRemovedByUpgrade(dirProperty, dir, destName))
             reason = dir + destName + " already exists and is not this product's";
     } catch (e) {
         // Never risk deleting a file this install did not create.

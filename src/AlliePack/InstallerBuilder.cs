@@ -982,7 +982,7 @@ namespace AlliePack
         /// digest and applies it to every attribute in the document so that, for example,
         /// Component/@Id and ComponentRef/@Id remain consistent.
         /// </summary>
-        private static void ShortenLongIds(XDocument doc)
+        internal static void ShortenLongIds(XDocument doc)
         {
             const int MaxLen = 72;
 
@@ -1001,12 +1001,27 @@ namespace AlliePack
 
             // Pass 2: apply mapping to every attribute whose value appears in the mapping.
             // This covers both Id= declarations and all *Ref= references (ComponentRef, etc.).
+            // An Id can also appear inside a value: a formatted reference such as
+            // RegistryValue/@Value="[LONGDIR]name", or a quoted argument in an inline script
+            // custom action (copyFiles' apCopyCheck passes directory Ids as JScript strings).
             foreach (var elem in doc.Descendants())
             {
                 foreach (var attr in elem.Attributes().ToList())
                 {
                     if (mapping.TryGetValue(attr.Value, out var shortId))
                         attr.SetValue(shortId);
+                    else if (attr.Value.Contains("["))
+                        attr.SetValue(mapping.Aggregate(attr.Value,
+                            (v, m) => v.Replace("[" + m.Key + "]", "[" + m.Value + "]")));
+                }
+
+                if (elem.Name.LocalName == "CustomAction" && elem.Attribute("Script") != null)
+                {
+                    string script = elem.Value;
+                    string shortened = mapping.Aggregate(script,
+                        (v, m) => v.Replace("\"" + m.Key + "\"", "\"" + m.Value + "\""));
+                    if (shortened != script)
+                        elem.ReplaceNodes(new XCData(shortened));
                 }
             }
         }
