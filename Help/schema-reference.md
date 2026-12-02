@@ -311,6 +311,11 @@ copyFiles:
     destinationName: "VB6Ex-Host.exe"
 ```
 
+`destinationName` belongs to your package: uninstall deletes whatever file has that name in that
+folder, whether or not this install created it.  Pick a name no other product or user file uses.
+The package does not record whether the copy was made, because a check at install time would also
+see the copy left by an earlier version during a major upgrade and skip it.
+
 ---
 
 ## `fileAssociations:`
