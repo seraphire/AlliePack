@@ -417,6 +417,11 @@ namespace AlliePack
         [YamlMember(Alias = "runAfterInstall")]
         public List<RunAfterInstallConfig> RunAfterInstall { get; set; } = new();
 
+        // Installed programs run during the install, waited for, optionally elevated
+        // (deferred custom actions), e.g. a tool that finishes setting up the machine.
+        [YamlMember(Alias = "customActions")]
+        public List<CustomActionConfig> CustomActions { get; set; } = new();
+
         // Install-time edits to installed XML files (util:XmlFile setValue).
         [YamlMember(Alias = "xmlEdits")]
         public List<XmlEditConfig> XmlEdits { get; set; } = new();
@@ -487,6 +492,36 @@ namespace AlliePack
     // -----------------------------------------------------------------------
     // Post-install actions
     // -----------------------------------------------------------------------
+
+    public class CustomActionConfig
+    {
+        // Installed program to run, e.g. [INSTALLDIR]\\MyTool.exe
+        [YamlMember(Alias = "file")]
+        public string File { get; set; } = string.Empty;
+
+        // Command line; MSI-formatted, so [INSTALLDIR] etc. expand.
+        [YamlMember(Alias = "args")]
+        public string? Args { get; set; }
+
+        // Standard action to run after, e.g. InstallFiles or CreateShortcuts.  Default InstallFiles.
+        // Must lie between InstallInitialize and InstallFinalize (deferred actions only run there).
+        [YamlMember(Alias = "after")]
+        public string After { get; set; } = "InstallFiles";
+
+        // MSI condition.  Default: the file's component is installed when the transaction ends
+        // (install, repair and modify; never uninstall, never when the file's feature is not selected).
+        [YamlMember(Alias = "condition")]
+        public string? Condition { get; set; }
+
+        // true: runs as LocalSystem (Impersonate="no"), so it can write per-machine locations.
+        // false: runs as the installing user, still deferred.
+        [YamlMember(Alias = "elevated")]
+        public bool Elevated { get; set; } = true;
+
+        // fail: a non-zero exit code rolls the install back.  ignore: the exit code is not checked.
+        [YamlMember(Alias = "onError")]
+        public string OnError { get; set; } = "fail";
+    }
 
     public class RunAfterInstallConfig
     {
