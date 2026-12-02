@@ -660,6 +660,12 @@ namespace AlliePack
                         : new List<FileAssociationVerbConfig> { new FileAssociationVerbConfig { Label = "&Open" } },
                 });
             }
+            ValidateCopyFiles(_config.CopyFiles);
+            foreach (var cf in _config.CopyFiles)
+            {
+                if (PinFileId(cf.File, $"copyFiles '{cf.DestinationName}'") is string id)
+                    extras.CopyFiles.Add((id, cf.SourceName, cf.DestinationName, cf.File));
+            }
             ValidateRequirements(_config.Requires);
             extras.Requirements.AddRange(_config.Requires);
             if (!useCustomUi)
@@ -2105,6 +2111,28 @@ Write-Host ""Done: $msiPath""
             }
         }
 
+        // Duplicate destinations are checked in InstallerExtras.Apply, against the resolved
+        // directory of each anchor file; the anchor paths here cannot show that two different
+        // files share a directory.
+        internal static void ValidateCopyFiles(List<CopyFileConfig> copies)
+        {
+            foreach (var cf in copies)
+            {
+                string label = $"copyFiles '{cf.DestinationName}'";
+                if (string.IsNullOrWhiteSpace(cf.File))
+                    throw new InvalidOperationException($"{label}: file: is required.");
+                foreach (var (field, value) in new[] { ("sourceName", cf.SourceName), ("destinationName", cf.DestinationName) })
+                {
+                    if (string.IsNullOrWhiteSpace(value))
+                        throw new InvalidOperationException($"{label}: {field}: is required.");
+                    if (value.IndexOfAny(new[] { '\\', '/' }) >= 0)
+                        throw new InvalidOperationException($"{label}: {field}: '{value}' must be a file name, not a path.");
+                }
+                if (string.Equals(cf.SourceName, cf.DestinationName, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"{label}: sourceName and destinationName must differ.");
+            }
+        }
+
         internal static void ValidateFileAssociations(List<FileAssociationConfig> associations)
         {
             var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -2355,7 +2383,7 @@ Write-Host ""Done: $msiPath""
             return child;
         }
 
-        private List<ResolvedFile> DeduplicateFiles(List<ResolvedFile> files)
+        internal List<ResolvedFile> DeduplicateFiles(List<ResolvedFile> files)
         {
             var dict = new Dictionary<string, ResolvedFile>(StringComparer.OrdinalIgnoreCase);
             int duplicateCount = 0;
@@ -2370,6 +2398,7 @@ Write-Host ""Done: $msiPath""
                     {
                         existing.DuplicateSignModes.Add(file.SignMode);
                         existing.DuplicateSignModes.AddRange(file.DuplicateSignModes);
+                        existing.MergeFeaturesFrom(file);
                         duplicateCount++;
                         continue; 
                     }
@@ -2617,7 +2646,7 @@ Write-Host ""Done: $msiPath""
                 if (parts.Length == 1)
                 {
                     var wixFile = new File(file.SourcePath);
-                    if (file.WixFeature != null) wixFile.Feature = file.WixFeature;
+                    AssignFeatures(wixFile, file);
                     string fileName = Path.GetFileName(file.SourcePath);
                     string? sfn = GenerateShortName(fileName, seenNames[""]);
                     if (sfn != null)
@@ -2644,7 +2673,7 @@ Write-Host ""Done: $msiPath""
 
                     if (!seenNames.ContainsKey(currentPath)) seenNames[currentPath] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     var wixFile = new File(file.SourcePath);
-                    if (file.WixFeature != null) wixFile.Feature = file.WixFeature;
+                    AssignFeatures(wixFile, file);
                     string fileName = Path.GetFileName(file.SourcePath);
                     string? sfn = GenerateShortName(fileName, seenNames[currentPath]);
                     if (sfn != null)
@@ -2662,6 +2691,20 @@ Write-Host ""Done: $msiPath""
             entities.AddRange(rootDirs);
             entities.AddRange(rootFiles);
             return (entities, fileMap);
+        }
+
+        /// <summary>
+        /// One feature keeps the single-feature form, so existing output is unchanged;
+        /// several give one component with a ComponentRef in each feature.  No feature
+        /// leaves the file in WixSharp's default (Complete) feature.
+        /// </summary>
+        internal static void AssignFeatures(File wixFile, ResolvedFile file)
+        {
+            if (file.WixFeature == null) return;
+            if (file.ExtraFeatures.Count == 0)
+                wixFile.Feature = file.WixFeature;
+            else
+                wixFile.Features = new[] { file.WixFeature }.Concat(file.ExtraFeatures).ToArray();
         }
 
         private Dir GetOrCreateDir(List<Dir> list, string name, HashSet<string> seen)
@@ -3316,6 +3359,13 @@ Write-Host ""Done: $msiPath""
                     Console.WriteLine($"  {ca.File} {ca.Args}  after {ca.After}, " +
                         $"{(ca.Elevated ? "elevated" : "as the user")}, on error {ca.OnError}, " +
                         $"if {(string.IsNullOrWhiteSpace(ca.Condition) ? "the file is installed (default)" : ca.Condition)}");
+            }
+
+            if (_config.CopyFiles.Any())
+            {
+                Console.WriteLine("Copy Files (existing files copied at install, removed on uninstall):");
+                foreach (var cf in _config.CopyFiles)
+                    Console.WriteLine($"  {cf.SourceName} -> {cf.DestinationName}  (beside {cf.File})");
             }
 
             if (_config.Requires.Any())
