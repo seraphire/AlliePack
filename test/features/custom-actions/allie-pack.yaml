@@ -1,0 +1,26 @@
+product:
+  name: "CustomActionsTest"
+  manufacturer: "AlliePack"
+  version: "1.0.0.0"
+  upgradeCode: "a1b2c3d4-0001-0002-0003-000000000031"
+  platform: "x64"
+  installScope: perMachine
+
+aliases:
+  bin: "."
+
+structure:
+  - source: "bin:app.exe"
+
+customActions:
+  # Defaults: after InstallFiles, elevated, fails the install on a non-zero exit, never on uninstall.
+  - file: "[INSTALLDIR]\\app.exe"
+    args: "/setup \"[INSTALLDIR]\""
+
+  # As the user, after the shortcuts exist, exit code ignored, also on uninstall.
+  - file: "[INSTALLDIR]\\app.exe"
+    args: "/refresh"
+    after: CreateShortcuts
+    condition: "1"
+    elevated: false
+    onError: ignore

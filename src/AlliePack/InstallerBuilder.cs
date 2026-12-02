@@ -621,6 +621,14 @@ namespace AlliePack
                             $"about {ExitDialogLayout.MaxTextLength} fit beside the Finish-page buttons, so it may be cut off.");
                 }
             }
+            ValidateCustomActions(_config.CustomActions);
+            foreach (var ca in _config.CustomActions)
+            {
+                if (PinFileId(ca.File, "customActions") is string id)
+                    extras.CustomActions.Add((id, ca.Args, ca.After,
+                        string.IsNullOrWhiteSpace(ca.Condition) ? DefaultCustomActionCondition : ca.Condition!,
+                        ca.Elevated, string.Equals(ca.OnError, "ignore", StringComparison.OrdinalIgnoreCase)));
+            }
             foreach (var run in _config.RunAfterInstall)
             {
                 if (PinFileId(run.File, "runAfterInstall") is string id)
@@ -2070,6 +2078,35 @@ Write-Host ""Done: $msiPath""
             return si;
         }
 
+        internal const string DefaultCustomActionCondition = "NOT REMOVE~=\"ALL\"";
+
+        // Standard actions a deferred custom action may follow: they run inside the install script.
+        static readonly HashSet<string> DeferredAnchors = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "InstallInitialize", "ProcessComponents", "UnpublishFeatures", "RemoveRegistryValues",
+            "RemoveShortcuts", "RemoveFiles", "InstallFiles", "DuplicateFiles", "MoveFiles",
+            "WriteRegistryValues", "WriteIniValues", "WriteEnvironmentStrings", "RegisterUser",
+            "RegisterProduct", "CreateShortcuts", "RegisterClassInfo", "RegisterExtensionInfo",
+            "RegisterProgIdInfo", "PublishFeatures", "PublishProduct", "InstallServices", "StartServices",
+        };
+
+        internal static void ValidateCustomActions(List<CustomActionConfig> actions)
+        {
+            foreach (var ca in actions)
+            {
+                string label = $"customActions '{ca.File}'";
+                if (string.IsNullOrWhiteSpace(ca.File))
+                    throw new InvalidOperationException("customActions: file: is required.");
+                if (!DeferredAnchors.Contains(ca.After))
+                    throw new InvalidOperationException(
+                        $"{label}: after: '{ca.After}' is not a standard action between InstallInitialize and InstallFinalize " +
+                        $"(one of {string.Join(", ", DeferredAnchors)}).");
+                if (!string.Equals(ca.OnError, "fail", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(ca.OnError, "ignore", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"{label}: onError: must be fail or ignore, not '{ca.OnError}'.");
+            }
+        }
+
         internal static void ValidateFileAssociations(List<FileAssociationConfig> associations)
         {
             var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -3272,6 +3309,15 @@ Write-Host ""Done: $msiPath""
                     if (!fa.Verbs.Any())
                         Console.WriteLine("    open: \"%1\" (default)");
                 }
+            }
+
+            if (_config.CustomActions.Any())
+            {
+                Console.WriteLine("Custom Actions (run during install, waited for):");
+                foreach (var ca in _config.CustomActions)
+                    Console.WriteLine($"  {ca.File} {ca.Args}  after {ca.After}, " +
+                        $"{(ca.Elevated ? "elevated" : "as the user")}, on error {ca.OnError}, " +
+                        $"if {(string.IsNullOrWhiteSpace(ca.Condition) ? DefaultCustomActionCondition : ca.Condition)}");
             }
 
             if (_config.Requires.Any())

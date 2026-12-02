@@ -17,6 +17,7 @@ namespace AlliePack
 
         public (string FileId, string Text, string? Args, bool Checked)? LaunchOnExit { get; set; }
         public List<(string FileId, string? Args, string Condition)> RunAfterInstall { get; } = new();
+        public List<(string FileId, string? Args, string After, string Condition, bool Elevated, bool IgnoreExitCode)> CustomActions { get; } = new();
         public List<(string FileId, string Path, string? Name, string Value)> XmlEdits { get; } = new();
         public List<FileAssociation> FileAssociations { get; } = new();
         public List<RequirementConfig> Requirements { get; } = new();
@@ -24,7 +25,7 @@ namespace AlliePack
         public string? DialogBmp { get; set; }
 
         public bool HasAny =>
-            LaunchOnExit != null || RunAfterInstall.Any() || XmlEdits.Any() || FileAssociations.Any()
+            LaunchOnExit != null || RunAfterInstall.Any() || CustomActions.Any() || XmlEdits.Any() || FileAssociations.Any()
             || Requirements.Any() || BannerBmp != null || DialogBmp != null;
 
         public void Apply(XDocument doc)
@@ -60,6 +61,25 @@ namespace AlliePack
                     new XAttribute("Event",     "DoAction"),
                     new XAttribute("Value",     "apLaunchOnExit"),
                     new XAttribute("Condition", "WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed")));
+            }
+
+            for (int i = 0; i < CustomActions.Count; i++)
+            {
+                var ca = CustomActions[i];
+                string id = "apCustomAction" + (i + 1);
+                // Deferred: runs in the install script, between InstallInitialize and InstallFinalize,
+                // and is waited for.  Impersonate="no" runs it as LocalSystem in a per-machine install.
+                package.Add(new XElement(Wix + "CustomAction",
+                    new XAttribute("Id", id),
+                    new XAttribute("FileRef", ca.FileId),
+                    new XAttribute("ExeCommand", ca.Args ?? string.Empty),
+                    new XAttribute("Execute", "deferred"),
+                    new XAttribute("Impersonate", ca.Elevated ? "no" : "yes"),
+                    new XAttribute("Return", ca.IgnoreExitCode ? "ignore" : "check")));
+                GetOrAdd(package, "InstallExecuteSequence").Add(new XElement(Wix + "Custom",
+                    new XAttribute("Action", id),
+                    new XAttribute("After", ca.After),
+                    new XAttribute("Condition", ca.Condition)));
             }
 
             string after = "InstallFinalize";

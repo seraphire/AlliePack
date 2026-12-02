@@ -23,6 +23,7 @@ defaultActiveFlags: # optional
 signing:          # optional
 ui:               # optional
 runAfterInstall:  # optional
+customActions:    # optional
 xmlEdits:         # optional
 fileAssociations: # optional
 requires:         # optional
@@ -267,6 +268,32 @@ Installed programs to start, without waiting, after `InstallFinalize`.
 | `file` | string | Installed path, e.g. `[INSTALLDIR]\\MyApp.exe` |
 | `args` | string | Command line; MSI-formatted, so `[ProductVersion]` etc. expand |
 | `condition` | string | MSI condition. Default `NOT REMOVE~="ALL"` (never on uninstall). `UILevel <> 5` limits it to silent/basic-UI installs. |
+
+---
+
+## `customActions:`
+
+Installed programs run **during** the install and waited for: deferred custom actions in the
+install script, between `InstallInitialize` and `InstallFinalize`.  Use it for a step that must
+finish before the install does, or that needs to write per-machine locations; use
+`runAfterInstall:` to start a program after the install without waiting.
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `file` | string | (required) | Installed path, e.g. `[INSTALLDIR]\\MyTool.exe` |
+| `args` | string | none | Command line; MSI-formatted, so `[INSTALLDIR]` etc. expand |
+| `after` | string | `InstallFiles` | Standard action to run after; must be one inside the install script, e.g. `InstallFiles`, `CreateShortcuts`, `WriteRegistryValues` |
+| `condition` | string | `NOT REMOVE~="ALL"` | MSI condition; the default runs on install, repair and modify, never on uninstall |
+| `elevated` | bool | `true` | `true` runs as LocalSystem (`Impersonate="no"`) in a per-machine install; `false` runs as the installing user |
+| `onError` | `fail` or `ignore` | `fail` | `fail`: a non-zero exit code rolls the install back.  `ignore`: the exit code is not checked |
+
+```yaml
+customActions:
+  - file: "[INSTALLDIR]\\MyTool.exe"
+    args: "/setup \"[INSTALLDIR]\""
+    after: CreateShortcuts
+    onError: ignore
+```
 
 ---
 
