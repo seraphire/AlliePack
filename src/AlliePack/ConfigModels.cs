@@ -503,7 +503,8 @@ namespace AlliePack
         [YamlMember(Alias = "after")]
         public string After { get; set; } = "InstallFiles";
 
-        // MSI condition.  Default NOT REMOVE~="ALL" (install, repair and modify; never uninstall).
+        // MSI condition.  Default: the file's component is installed when the transaction ends
+        // (install, repair and modify; never uninstall, never when the file's feature is not selected).
         [YamlMember(Alias = "condition")]
         public string? Condition { get; set; }
 

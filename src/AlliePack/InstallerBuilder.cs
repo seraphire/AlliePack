@@ -626,7 +626,7 @@ namespace AlliePack
             {
                 if (PinFileId(ca.File, "customActions") is string id)
                     extras.CustomActions.Add((id, ca.Args, ca.After,
-                        string.IsNullOrWhiteSpace(ca.Condition) ? DefaultCustomActionCondition : ca.Condition!,
+                        string.IsNullOrWhiteSpace(ca.Condition) ? null : ca.Condition,
                         ca.Elevated, string.Equals(ca.OnError, "ignore", StringComparison.OrdinalIgnoreCase)));
             }
             foreach (var run in _config.RunAfterInstall)
@@ -2078,8 +2078,6 @@ Write-Host ""Done: $msiPath""
             return si;
         }
 
-        internal const string DefaultCustomActionCondition = "NOT REMOVE~=\"ALL\"";
-
         // Standard actions a deferred custom action may follow: they run inside the install script.
         static readonly HashSet<string> DeferredAnchors = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -3317,7 +3315,7 @@ Write-Host ""Done: $msiPath""
                 foreach (var ca in _config.CustomActions)
                     Console.WriteLine($"  {ca.File} {ca.Args}  after {ca.After}, " +
                         $"{(ca.Elevated ? "elevated" : "as the user")}, on error {ca.OnError}, " +
-                        $"if {(string.IsNullOrWhiteSpace(ca.Condition) ? DefaultCustomActionCondition : ca.Condition)}");
+                        $"if {(string.IsNullOrWhiteSpace(ca.Condition) ? "the file is installed (default)" : ca.Condition)}");
             }
 
             if (_config.Requires.Any())

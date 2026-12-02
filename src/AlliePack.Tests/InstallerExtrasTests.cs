@@ -155,5 +155,59 @@ namespace AlliePack.Tests
             Assert.Equal(@"C:\b.bmp", vars["WixUIBannerBmp"]);
             Assert.Equal(@"C:\d.bmp", vars["WixUIDialogBmp"]);
         }
+        // -----------------------------------------------------------------------
+        // customActions
+        // -----------------------------------------------------------------------
+
+        private static XDocument DocWithComponent(string componentId) => new XDocument(
+            new XElement(Wix + "Wix",
+                new XElement(Wix + "Package",
+                    new XElement(Wix + "Component", new XAttribute("Id", componentId),
+                        new XElement(Wix + "File", new XAttribute("Id", "apFile1"))))));
+
+        [Fact]
+        public void CustomActions_DefaultCondition_FollowsTheFilesComponent()
+        {
+            // An optional feature that is not selected must not run a program it did not install.
+            var doc = DocWithComponent("Component.tool.exe_1");
+            var extras = new InstallerExtras();
+            extras.CustomActions.Add(("apFile1", "/setup", "InstallFiles", null, true, false));
+            extras.Apply(doc);
+
+            var custom = doc.Descendants(Wix + "Custom").Single();
+            Assert.Equal("$Component.tool.exe_1=3 OR (?Component.tool.exe_1=3 AND $Component.tool.exe_1<>2)",
+                (string?)custom.Attribute("Condition"));
+            Assert.Equal("InstallFiles", (string?)custom.Attribute("After"));
+
+            var ca = doc.Descendants(Wix + "CustomAction").Single();
+            Assert.Equal("deferred", (string?)ca.Attribute("Execute"));
+            Assert.Equal("no", (string?)ca.Attribute("Impersonate"));
+            Assert.Equal("check", (string?)ca.Attribute("Return"));
+        }
+
+        [Fact]
+        public void CustomActions_ExplicitCondition_IsKept()
+        {
+            var doc = DocWithComponent("Component.tool.exe_1");
+            var extras = new InstallerExtras();
+            extras.CustomActions.Add(("apFile1", "/remove", "InstallInitialize", "REMOVE~=\"ALL\"", false, true));
+            extras.Apply(doc);
+
+            Assert.Equal("REMOVE~=\"ALL\"", (string?)doc.Descendants(Wix + "Custom").Single().Attribute("Condition"));
+            var ca = doc.Descendants(Wix + "CustomAction").Single();
+            Assert.Equal("yes", (string?)ca.Attribute("Impersonate"));
+            Assert.Equal("ignore", (string?)ca.Attribute("Return"));
+        }
+
+        [Fact]
+        public void CustomActions_DefaultCondition_WithoutComponentId_SkipsUninstall()
+        {
+            var doc = NewDoc();
+            var extras = new InstallerExtras();
+            extras.CustomActions.Add(("apFile1", null, "InstallFiles", null, true, false));
+            extras.Apply(doc);
+
+            Assert.Equal("NOT REMOVE~=\"ALL\"", (string?)doc.Descendants(Wix + "Custom").Single().Attribute("Condition"));
+        }
     }
 }

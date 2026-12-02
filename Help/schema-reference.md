@@ -283,7 +283,7 @@ finish before the install does, or that needs to write per-machine locations; us
 | `file` | string | (required) | Installed path, e.g. `[INSTALLDIR]\\MyTool.exe` |
 | `args` | string | none | Command line; MSI-formatted, so `[INSTALLDIR]` etc. expand |
 | `after` | string | `InstallFiles` | Standard action to run after; must be one inside the install script, e.g. `InstallFiles`, `CreateShortcuts`, `WriteRegistryValues` |
-| `condition` | string | `NOT REMOVE~="ALL"` | MSI condition; the default runs on install, repair and modify, never on uninstall |
+| `condition` | string | the file is installed | MSI condition. The default (`$Comp=3 OR (?Comp=3 AND $Comp<>2)` on the file's component) runs on install, repair and modify while the file is installed; never on uninstall, and never when the file belongs to an optional feature that is not selected |
 | `elevated` | bool | `true` | `true` runs as LocalSystem (`Impersonate="no"`) in a per-machine install; `false` runs as the installing user |
 | `onError` | `fail` or `ignore` | `fail` | `fail`: a non-zero exit code rolls the install back.  `ignore`: the exit code is not checked |
 
@@ -293,7 +293,17 @@ customActions:
     args: "/setup \"[INSTALLDIR]\""
     after: CreateShortcuts
     onError: ignore
+
+  # Uninstall: RemoveFiles runs early in an uninstall, before InstallFiles and CreateShortcuts.
+  # Run before it, or the program is already gone.
+  - file: "[INSTALLDIR]\\MyTool.exe"
+    args: "/remove"
+    after: InstallInitialize
+    condition: 'REMOVE~="ALL"'
 ```
+
+An action that runs on uninstall must use `after: InstallInitialize` (or another action before
+`RemoveFiles`), because the program it runs is deleted at `RemoveFiles`.
 
 ---
 

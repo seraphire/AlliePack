@@ -17,7 +17,8 @@ namespace AlliePack
 
         public (string FileId, string Text, string? Args, bool Checked)? LaunchOnExit { get; set; }
         public List<(string FileId, string? Args, string Condition)> RunAfterInstall { get; } = new();
-        public List<(string FileId, string? Args, string After, string Condition, bool Elevated, bool IgnoreExitCode)> CustomActions { get; } = new();
+        // Condition null: the default, see DefaultCustomActionCondition.
+        public List<(string FileId, string? Args, string After, string? Condition, bool Elevated, bool IgnoreExitCode)> CustomActions { get; } = new();
         public List<(string FileId, string Path, string? Name, string Value)> XmlEdits { get; } = new();
         public List<FileAssociation> FileAssociations { get; } = new();
         public List<RequirementConfig> Requirements { get; } = new();
@@ -79,7 +80,8 @@ namespace AlliePack
                 GetOrAdd(package, "InstallExecuteSequence").Add(new XElement(Wix + "Custom",
                     new XAttribute("Action", id),
                     new XAttribute("After", ca.After),
-                    new XAttribute("Condition", ca.Condition)));
+                    new XAttribute("Condition",
+                        ca.Condition ?? DefaultCustomActionCondition((string?)FindFile(doc, ca.FileId)?.Parent?.Attribute("Id")))));
             }
 
             string after = "InstallFinalize";
@@ -189,6 +191,16 @@ namespace AlliePack
             !string.IsNullOrWhiteSpace(req.Message)
                 ? req.Message!
                 : $"{req.Name} must be installed first. Install {req.Name}, then run this setup again.";
+
+        /// <summary>Default customActions condition: the file's component is installed locally when
+        /// this transaction ends, i.e. it is being installed now (install, repair) or is already
+        /// installed and left alone (a modify that changes another feature).  False on uninstall and
+        /// when the file's optional feature is not selected, so the action never runs a program that
+        /// is not there.  Without a component Id, falls back to NOT REMOVE~="ALL".</summary>
+        internal static string DefaultCustomActionCondition(string? componentId) =>
+            string.IsNullOrEmpty(componentId)
+                ? "NOT REMOVE~=\"ALL\""
+                : $"${componentId}=3 OR (?{componentId}=3 AND ${componentId}<>2)";
 
         static XElement? FindFile(XDocument doc, string fileId) =>
             doc.Descendants(Wix + "File").FirstOrDefault(f => (string?)f.Attribute("Id") == fileId);

@@ -17,10 +17,16 @@ customActions:
   - file: "[INSTALLDIR]\\app.exe"
     args: "/setup \"[INSTALLDIR]\""
 
-  # As the user, after the shortcuts exist, exit code ignored, also on uninstall.
+  # As the user, after the shortcuts exist, exit code ignored.
   - file: "[INSTALLDIR]\\app.exe"
     args: "/refresh"
     after: CreateShortcuts
-    condition: "1"
     elevated: false
     onError: ignore
+
+  # Uninstall only.  On uninstall RemoveFiles runs before InstallFiles and CreateShortcuts,
+  # so an uninstall step must come before RemoveFiles, while app.exe is still there.
+  - file: "[INSTALLDIR]\\app.exe"
+    args: "/cleanup"
+    after: InstallInitialize
+    condition: 'REMOVE~="ALL"'
