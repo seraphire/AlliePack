@@ -576,7 +576,8 @@ namespace AlliePack
         [YamlMember(Alias = "sourceName")]
         public string SourceName { get; set; } = string.Empty;
 
-        // Name of the copy.  Removed on uninstall.
+        // Name of the copy.  Removed on uninstall only if this product made the copy; a file
+        // already there that is not this product's is left alone (issue #60).
         [YamlMember(Alias = "destinationName")]
         public string DestinationName { get; set; } = string.Empty;
     }

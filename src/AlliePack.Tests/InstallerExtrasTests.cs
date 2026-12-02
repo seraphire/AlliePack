@@ -145,19 +145,35 @@ namespace AlliePack.Tests
             Assert.Null(xml.Attribute("Name"));
         }
 
-        // Two installed files, each in its own component, under the given directory Ids.
+        // Two installed files, each in its own component, under the given directory Ids, with
+        // both components in feature Main (and the first also in feature Extra).
         private static XDocument TwoFileDoc(string dir1, string dir2) => new XDocument(
             new XElement(Wix + "Wix",
                 new XElement(Wix + "Package",
+                    new XAttribute("UpgradeCode", "{00000000-0000-0000-0000-000000000001}"),
                     new XElement(Wix + "Directory", new XAttribute("Id", dir1),
-                        new XElement(Wix + "Component",
+                        new XElement(Wix + "Component", new XAttribute("Id", "Component.A"),
                             new XElement(Wix + "File", new XAttribute("Id", "apFile1")))),
                     dir1 == dir2
                         ? null
                         : new XElement(Wix + "Directory", new XAttribute("Id", dir2)),
                     new XElement(Wix + "DirectoryRef", new XAttribute("Id", dir2),
-                        new XElement(Wix + "Component",
-                            new XElement(Wix + "File", new XAttribute("Id", "apFile2")))))));
+                        new XElement(Wix + "Component", new XAttribute("Id", "Component.B"),
+                            new XElement(Wix + "File", new XAttribute("Id", "apFile2")))),
+                    new XElement(Wix + "Feature", new XAttribute("Id", "Main"),
+                        new XElement(Wix + "ComponentRef", new XAttribute("Id", "Component.A")),
+                        new XElement(Wix + "ComponentRef", new XAttribute("Id", "Component.B"))),
+                    new XElement(Wix + "Feature", new XAttribute("Id", "Extra"),
+                        new XElement(Wix + "ComponentRef", new XAttribute("Id", "Component.A"))))));
+
+        static XElement ComponentById(XDocument doc, string id) =>
+            doc.Descendants(Wix + "Component").Single(c => (string?)c.Attribute("Id") == id);
+
+        static string[] FeaturesOf(XDocument doc, string componentId) =>
+            doc.Descendants(Wix + "ComponentRef")
+                .Where(r => (string?)r.Attribute("Id") == componentId)
+                .Select(r => (string)r.Parent!.Attribute("Id")!)
+                .ToArray();
 
         [Fact]
         public void CopyFiles_SameDestinationInOneDirectory_FromDifferentAnchors_Throws()
@@ -175,7 +191,7 @@ namespace AlliePack.Tests
         }
 
         [Fact]
-        public void CopyFiles_SameDestinationInDifferentDirectories_EmitsOnePairEach()
+        public void CopyFiles_SameDestinationInDifferentDirectories_EmitsOneComponentEach()
         {
             var doc = TwoFileDoc("INSTALLDIR", "BINDIR");
             var extras = new InstallerExtras();
@@ -187,13 +203,111 @@ namespace AlliePack.Tests
             Assert.Equal(2, copies.Count);
             Assert.Equal("INSTALLDIR", (string?)copies[0].Attribute("DestinationDirectory"));
             Assert.Equal("BINDIR",     (string?)copies[1].Attribute("DestinationDirectory"));
-            Assert.Equal("apFile1", (string?)copies[0].Parent!.Element(Wix + "File")!.Attribute("Id"));
-            Assert.Equal("apFile2", (string?)copies[1].Parent!.Element(Wix + "File")!.Attribute("Id"));
+            Assert.Equal("apCopy1", (string?)copies[0].Parent!.Attribute("Id"));
+            Assert.Equal("apCopy2", (string?)copies[1].Parent!.Attribute("Id"));
 
             var removes = doc.Descendants(Wix + "RemoveFile").ToList();
             Assert.Equal(2, removes.Count);
             Assert.Equal("INSTALLDIR", (string?)removes[0].Attribute("Directory"));
             Assert.Equal("BINDIR",     (string?)removes[1].Attribute("Directory"));
+
+            // Same name in two folders: two different components, two different GUIDs.
+            Assert.NotEqual((string?)ComponentById(doc, "apCopy1").Attribute("Guid"),
+                            (string?)ComponentById(doc, "apCopy2").Attribute("Guid"));
+        }
+
+        [Fact]
+        public void CopyFiles_CopyAndRemovalLiveInOwnComponent_NotTheAnchors()
+        {
+            var doc = TwoFileDoc("INSTALLDIR", "BINDIR");
+            var extras = new InstallerExtras();
+            extras.CopyFiles.Add(("apFile1", "VB6.EXE", "VB6Ex-Host.exe", "[INSTALLDIR]\\A.exe"));
+            extras.Apply(doc);
+
+            // The anchor keeps only its file: removing the copy must not follow the anchor.
+            var anchor = ComponentById(doc, "Component.A");
+            Assert.Empty(anchor.Elements(Wix + "CopyFile"));
+            Assert.Empty(anchor.Elements(Wix + "RemoveFile"));
+
+            // The owner component is a sibling (same directory) carrying copy, removal and key path.
+            var owner = ComponentById(doc, "apCopy1");
+            Assert.Same(anchor.Parent, owner.Parent);
+            Assert.Equal("VB6.EXE", (string?)owner.Element(Wix + "CopyFile")!.Attribute("SourceName"));
+            Assert.Equal("VB6Ex-Host.exe", (string?)owner.Element(Wix + "CopyFile")!.Attribute("DestinationName"));
+            var remove = owner.Element(Wix + "RemoveFile")!;
+            Assert.Equal("VB6Ex-Host.exe", (string?)remove.Attribute("Name"));
+            Assert.Equal("uninstall", (string?)remove.Attribute("On"));
+
+            var reg = owner.Element(Wix + "RegistryValue")!;
+            Assert.Equal("HKMU", (string?)reg.Attribute("Root"));
+            Assert.Equal("yes", (string?)reg.Attribute("KeyPath"));
+            Assert.Equal("Software\\AlliePack\\CopyFiles\\00000000-0000-0000-0000-000000000001", (string?)reg.Attribute("Key"));
+            Assert.Equal("INSTALLDIR\\VB6Ex-Host.exe", (string?)reg.Attribute("Name"));
+            Assert.Equal("[INSTALLDIR]VB6Ex-Host.exe", (string?)reg.Attribute("Value"));
+
+            // Follows the anchor's features, every one of them.
+            Assert.Equal(new[] { "Main", "Extra" }, FeaturesOf(doc, "apCopy1"));
+        }
+
+        [Fact]
+        public void CopyFiles_OwnerComponentGuid_IsStableAcrossBuilds()
+        {
+            string Build()
+            {
+                var doc = TwoFileDoc("INSTALLDIR", "BINDIR");
+                var extras = new InstallerExtras();
+                extras.CopyFiles.Add(("apFile1", "VB6.EXE", "VB6Ex-Host.exe", "[INSTALLDIR]\\A.exe"));
+                extras.Apply(doc);
+                return (string)ComponentById(doc, "apCopy1").Attribute("Guid")!;
+            }
+            string guid = Build();
+            Assert.Equal(guid, Build());
+            Assert.Matches("^\\{[0-9A-F]{8}-[0-9A-F]{4}-5[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}\\}$", guid);
+        }
+
+        [Fact]
+        public void CopyFiles_SchedulesOwnershipCheckAfterCostFinalize()
+        {
+            var doc = TwoFileDoc("INSTALLDIR", "BINDIR");
+            var extras = new InstallerExtras();
+            extras.CopyFiles.Add(("apFile1", "VB6.EXE", "VB6Ex-Host.exe", "[INSTALLDIR]\\A.exe"));
+            extras.CopyFiles.Add(("apFile2", "a\"b[1].exe", "c.exe", "[INSTALLDIR]\\bin\\B.exe"));
+            extras.Apply(doc);
+
+            var ca = doc.Descendants(Wix + "CustomAction").Single(c => (string?)c.Attribute("Id") == "apCopyCheck");
+            Assert.Equal("jscript", (string?)ca.Attribute("Script"));
+            string script = ca.Value;
+            Assert.Contains("apCheckCopy(\"apCopy1\", \"INSTALLDIR\", \"VB6.EXE\", \"VB6Ex-Host.exe\");", script);
+            Assert.Contains("apCheckCopy(\"apCopy2\", \"BINDIR\", \"a\\\"b\\u005b1\\u005d.exe\", \"c.exe\");", script);
+            Assert.DoesNotContain("/*COPIES*/", script);
+            // Windows Installer could format bracketed names in the script text.
+            Assert.DoesNotContain("[", script);
+            Assert.DoesNotContain("]", script);
+
+            var custom = doc.Descendants(Wix + "Custom").Single(c => (string?)c.Attribute("Action") == "apCopyCheck");
+            Assert.Equal("InstallExecuteSequence", custom.Parent!.Name.LocalName);
+            Assert.Equal("CostFinalize", (string?)custom.Attribute("After"));
+            Assert.Equal("NOT REMOVE~=\"ALL\"", (string?)custom.Attribute("Condition"));
+        }
+
+        [Fact]
+        public void CopyFiles_AnchorInNoFeature_Throws()
+        {
+            var doc = TwoFileDoc("INSTALLDIR", "BINDIR");
+            doc.Descendants(Wix + "Feature").Remove();
+            var extras = new InstallerExtras();
+            extras.CopyFiles.Add(("apFile1", "VB6.EXE", "VB6Ex-Host.exe", "[INSTALLDIR]\\A.exe"));
+
+            var ex = Assert.Throws<System.InvalidOperationException>(() => extras.Apply(doc));
+            Assert.Contains("cannot find the feature of component 'Component.A'", ex.Message);
+        }
+
+        [Fact]
+        public void CopyFiles_None_AddsNoCheck()
+        {
+            var doc = TwoFileDoc("INSTALLDIR", "BINDIR");
+            new InstallerExtras { BannerBmp = "b.bmp" }.Apply(doc);
+            Assert.Empty(doc.Descendants(Wix + "CustomAction"));
         }
 
         [Fact]

@@ -3363,7 +3363,7 @@ Write-Host ""Done: $msiPath""
 
             if (_config.CopyFiles.Any())
             {
-                Console.WriteLine("Copy Files (existing files copied at install, removed on uninstall):");
+                Console.WriteLine("Copy Files (existing files copied at install unless the name is taken, removed on uninstall if copied):");
                 foreach (var cf in _config.CopyFiles)
                     Console.WriteLine($"  {cf.SourceName} -> {cf.DestinationName}  (beside {cf.File})");
             }
