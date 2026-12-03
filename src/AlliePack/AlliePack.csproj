@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- copyFiles ownership check, embedded in the MSI as a JScript custom action (issue #60). -->
+    <EmbeddedResource Include="CopyFilesCheck.js" LogicalName="AlliePack.CopyFilesCheck.js" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="MinVer" Version="6.0.0" PrivateAssets="All" />
     <PackageReference Include="CommandLineParser" Version="2.9.1" />
     <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.5" />

@@ -331,15 +331,30 @@ xmlEdits:
 ## `copyFiles:`
 
 Copy a file that is already on the target machine, but not part of the install, to a new name in
-the same folder.  Emits a WiX `CopyFile` (MoveFile table, copy option) plus a `RemoveFile` on
-uninstall, in the component that installs `file`, so the copy follows that file's feature.  If the
-source is missing at install time, Windows Installer skips the copy.
+the same folder.  Each entry gets its own component, in the same features as `file`, holding a WiX
+`CopyFile` (MoveFile table, copy option), a `RemoveFile` on uninstall and a registry key path under
+`HKMU\Software\AlliePack\CopyFiles\<upgradeCode>`.  That component is installed only when this
+product makes the copy, so uninstall deletes only a copy the product created.
+
+A small read-only JScript custom action (`apCopyCheck`, after `CostFinalize`, when the install
+folder is final) decides, for each entry being installed:
+
+| At install time | Result |
+|---|---|
+| Source missing | No copy; nothing removed on uninstall. |
+| No file named `destinationName` | Copy made; removed on uninstall. |
+| A file named `destinationName` that is not this product's | Left alone, never overwritten or removed. |
+| This product's copy (repair) | Copied again; removed on uninstall. |
+| A copy that an older version, installed in the same folder and being replaced by a major upgrade, will remove | Copied again after the old version is removed; removed on uninstall. This includes versions built before this check existed. |
+
+The check runs in the install sequence, so it also runs in silent installs, and its decisions are in
+a verbose log (`copyFiles:` lines).  If it cannot tell whose a file is, it leaves the file alone.
 
 | Field | Type | Notes |
 |---|---|---|
 | `file` | string | Required. An installed file; the copy is made in its folder, e.g. `[INSTALLDIR]\MyApp.exe` |
 | `sourceName` | string | Required. File name (not a path) of the existing file in that folder. |
-| `destinationName` | string | Required. File name of the copy. Removed on uninstall. |
+| `destinationName` | string | Required. File name of the copy. Removed on uninstall if this product made the copy. |
 
 ```yaml
 copyFiles:
@@ -347,11 +362,6 @@ copyFiles:
     sourceName: "VB6.EXE"
     destinationName: "VB6Ex-Host.exe"
 ```
-
-`destinationName` belongs to your package: uninstall deletes whatever file has that name in that
-folder, whether or not this install created it.  Pick a name no other product or user file uses.
-The package does not record whether the copy was made, because a check at install time would also
-see the copy left by an earlier version during a major upgrade and skip it.
 
 ---
 

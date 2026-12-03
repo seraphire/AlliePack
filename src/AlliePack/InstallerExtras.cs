@@ -151,25 +151,8 @@ namespace AlliePack
                 copyTargets.Add((component, dirId));
             }
 
-            for (int i = 0; i < CopyFiles.Count; i++)
-            {
-                var (_, sourceName, destinationName, _) = CopyFiles[i];
-                var (component, dirId) = copyTargets[i];
-
-                // SourceDirectory + SourceName copies an existing file (MoveFile table, copy option).
-                component.Add(new XElement(Wix + "CopyFile",
-                    new XAttribute("Id", "apCopy" + (i + 1)),
-                    new XAttribute("SourceDirectory", dirId),
-                    new XAttribute("SourceName", sourceName),
-                    new XAttribute("DestinationDirectory", dirId),
-                    new XAttribute("DestinationName", destinationName)));
-                // MoveFile copies are not tracked as installed files, so remove the copy explicitly.
-                component.Add(new XElement(Wix + "RemoveFile",
-                    new XAttribute("Id", "apCopyRemove" + (i + 1)),
-                    new XAttribute("Directory", dirId),
-                    new XAttribute("Name", destinationName),
-                    new XAttribute("On", "uninstall")));
-            }
+            if (CopyFiles.Any())
+                AddCopyFiles(doc, package, copyTargets);
 
             foreach (var assoc in FileAssociations)
             {
@@ -202,6 +185,130 @@ namespace AlliePack
                 progId.Add(extension);
                 component.Add(progId);
             }
+        }
+
+        /// <summary>
+        /// Each copy gets its own component (apCopyN) beside the anchor file's component, in the
+        /// same features: the CopyFile, a RemoveFile on uninstall, and a registry key path.  That
+        /// component being installed is the record that this product made the copy, so uninstall
+        /// deletes only a copy this product (or an earlier version of it) created.  The apCopyCheck
+        /// script (CopyFilesCheck.js) runs after CostFinalize, when the folders are final, and
+        /// turns the component off when the source is missing or a foreign file already has the
+        /// destination name.  See issue #60 and the notes in the script.
+        /// </summary>
+        void AddCopyFiles(XDocument doc, XElement package, List<(XElement Component, string DirId)> copyTargets)
+        {
+            string upgradeCode = ((string?)package.Attribute("UpgradeCode") ?? string.Empty).Trim('{', '}').ToUpperInvariant();
+            string key = upgradeCode.Length > 0
+                ? $"Software\\AlliePack\\CopyFiles\\{upgradeCode}"
+                : "Software\\AlliePack\\CopyFiles\\[ProductCode]";
+            var entries = new List<string>();
+
+            for (int i = 0; i < CopyFiles.Count; i++)
+            {
+                var (_, sourceName, destinationName, _) = CopyFiles[i];
+                var (anchor, dirId) = copyTargets[i];
+                string anchorId = (string?)anchor.Attribute("Id")
+                    ?? throw new System.InvalidOperationException(
+                        $"copyFiles '{destinationName}': the component that installs the anchor file has no Id.");
+                string id = "apCopy" + (i + 1);
+
+                var component = new XElement(Wix + "Component",
+                    new XAttribute("Id", id),
+                    new XAttribute("Guid", StableGuid($"{upgradeCode}|copyFiles|{dirId}|{destinationName.ToUpperInvariant()}")),
+                    new XElement(Wix + "RegistryValue",
+                        new XAttribute("Root", "HKMU"),
+                        new XAttribute("Key", key),
+                        new XAttribute("Name", $"{dirId}\\{FormattedLiteral(destinationName)}"),
+                        new XAttribute("Type", "string"),
+                        new XAttribute("Value", $"[{dirId}]{FormattedLiteral(destinationName)}"),
+                        new XAttribute("KeyPath", "yes")),
+                    // SourceDirectory + SourceName copies an existing file (MoveFile table, copy option).
+                    new XElement(Wix + "CopyFile",
+                        new XAttribute("Id", id),
+                        new XAttribute("SourceDirectory", dirId),
+                        new XAttribute("SourceName", sourceName),
+                        new XAttribute("DestinationDirectory", dirId),
+                        new XAttribute("DestinationName", destinationName)),
+                    // MoveFile copies are not tracked as installed files, so remove the copy explicitly.
+                    new XElement(Wix + "RemoveFile",
+                        new XAttribute("Id", "apCopyRemove" + (i + 1)),
+                        new XAttribute("Directory", dirId),
+                        new XAttribute("Name", destinationName),
+                        new XAttribute("On", "uninstall")));
+
+                // Same directory as the anchor: a sibling inherits it from the enclosing Directory;
+                // an anchor that names its Directory directly passes it on.
+                if (anchor.Attribute("Directory") is XAttribute direct)
+                    component.Add(new XAttribute("Directory", direct.Value));
+                anchor.AddAfterSelf(component);
+
+                // Same features as the anchor.
+                var refs = doc.Descendants(Wix + "ComponentRef")
+                    .Where(r => (string?)r.Attribute("Id") == anchorId).ToList();
+                foreach (var r in refs)
+                    r.AddAfterSelf(new XElement(Wix + "ComponentRef", new XAttribute("Id", id)));
+                if (refs.Count == 0 && anchor.Parent?.Name != Wix + "Feature")
+                    throw new System.InvalidOperationException(
+                        $"copyFiles '{destinationName}': cannot find the feature of component '{anchorId}'.");
+
+                entries.Add($"apCheckCopy({JsString(id)}, {JsString(dirId)}, {JsString(sourceName)}, {JsString(destinationName)});");
+            }
+
+            package.Add(new XElement(Wix + "CustomAction",
+                new XAttribute("Id", "apCopyCheck"),
+                new XAttribute("Script", "jscript"),
+                new XCData(CopyFilesCheckScript(entries))));
+            // After CostFinalize: directory properties hold the final paths, and component states
+            // may still be changed.  Execute sequence only, so a silent install runs it too.
+            GetOrAdd(package, "InstallExecuteSequence").Add(new XElement(Wix + "Custom",
+                new XAttribute("Action", "apCopyCheck"),
+                new XAttribute("After", "CostFinalize"),
+                new XAttribute("Condition", "NOT REMOVE~=\"ALL\"")));
+        }
+
+        internal static string CopyFilesCheckScript(IEnumerable<string> entries)
+        {
+            using var stream = typeof(InstallerExtras).Assembly.GetManifestResourceStream("AlliePack.CopyFilesCheck.js")
+                ?? throw new System.InvalidOperationException("Embedded resource CopyFilesCheck.js is missing.");
+            using var reader = new System.IO.StreamReader(stream);
+            string script = reader.ReadToEnd();
+            const string marker = "/*COPIES*/";
+            if (!script.Contains(marker))
+                throw new System.InvalidOperationException("CopyFilesCheck.js has no /*COPIES*/ marker.");
+            return script.Replace(marker, string.Join("\n", entries));
+        }
+
+        // Registry Name and Value are Formatted columns: a bracket in a file name is escaped.
+        static string FormattedLiteral(string value) =>
+            value.Replace("[", "\u0001").Replace("]", "[\\]]").Replace("\u0001", "[\\[]");
+
+        static string JsString(string value)
+        {
+            var sb = new System.Text.StringBuilder("\"");
+            foreach (char c in value)
+            {
+                if (c == '\\' || c == '"') sb.Append('\\').Append(c);
+                // Brackets too: the script must hold none (see CopyFilesCheck.js).
+                else if (c < 0x20 || c > 0x7e || c == '[' || c == ']') sb.Append("\\u").Append(((int)c).ToString("x4"));
+                else sb.Append(c);
+            }
+            return sb.Append('"').ToString();
+        }
+
+        /// <summary>Name-based GUID (SHA-1, version 5 layout), so a component keeps its GUID
+        /// across builds and versions.</summary>
+        internal static string StableGuid(string name)
+        {
+            byte[] hash;
+            using (var sha = System.Security.Cryptography.SHA1.Create())
+                hash = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(name));
+            var b = new byte[16];
+            System.Array.Copy(hash, b, 16);
+            b[6] = (byte)((b[6] & 0x0F) | 0x50);
+            b[8] = (byte)((b[8] & 0x3F) | 0x80);
+            string hex = string.Concat(b.Select(x => x.ToString("X2")));
+            return $"{{{hex.Substring(0, 8)}-{hex.Substring(8, 4)}-{hex.Substring(12, 4)}-{hex.Substring(16, 4)}-{hex.Substring(20)}}}";
         }
 
         /// <summary>

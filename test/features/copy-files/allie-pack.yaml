@@ -1,0 +1,22 @@
+product:
+  name: "CopyFilesTest"
+  manufacturer: "AlliePack"
+  version: "1.0.0.0"
+  upgradeCode: "a1b2c3d4-0001-0002-0003-000000000060"
+  platform: "x64"
+  installScope: perMachine
+  majorUpgrade: true
+
+aliases:
+  bin: "."
+
+structure:
+  - source: "bin:app.exe"
+
+# Copies an existing file in the install folder at install time.  Uninstall removes the copy only
+# if this product made it: an existing file named app-copy.exe that is not this product's is left
+# alone (issue #60).  To try it, put a source.exe in the install folder first.
+copyFiles:
+  - file: '[INSTALLDIR]\app.exe'
+    sourceName: "source.exe"
+    destinationName: "app-copy.exe"
