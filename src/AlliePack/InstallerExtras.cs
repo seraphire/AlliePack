@@ -24,12 +24,14 @@ namespace AlliePack
         // File is the anchor path as written in the config; it is used only to name the entry in errors.
         public List<(string FileId, string SourceName, string DestinationName, string File)> CopyFiles { get; } = new();
         public List<RequirementConfig> Requirements { get; } = new();
+        // FeatureId is read when the source has been generated: WixSharp assigns it then.
+        public List<(System.Func<string> FeatureId, string File)> OptionalFeatures { get; } = new();
         public string? BannerBmp { get; set; }
         public string? DialogBmp { get; set; }
 
         public bool HasAny =>
             LaunchOnExit != null || RunAfterInstall.Any() || CustomActions.Any() || XmlEdits.Any() || FileAssociations.Any() || CopyFiles.Any()
-            || Requirements.Any() || BannerBmp != null || DialogBmp != null;
+            || Requirements.Any() || OptionalFeatures.Any() || BannerBmp != null || DialogBmp != null;
 
         public void Apply(XDocument doc)
         {
@@ -38,6 +40,8 @@ namespace AlliePack
 
             for (int i = 0; i < Requirements.Count; i++)
                 AddRequirement(package, Requirements[i], i + 1);
+            for (int i = 0; i < OptionalFeatures.Count; i++)
+                AddOnlyIf(doc, package, OptionalFeatures[i].FeatureId(), OptionalFeatures[i].File, i + 1);
 
             if (BannerBmp != null) AddWixVariable(package, "WixUIBannerBmp", BannerBmp);
             if (DialogBmp != null) AddWixVariable(package, "WixUIDialogBmp", DialogBmp);
@@ -82,8 +86,8 @@ namespace AlliePack
                 GetOrAdd(package, "InstallExecuteSequence").Add(new XElement(Wix + "Custom",
                     new XAttribute("Action", id),
                     new XAttribute("After", ca.After),
-                    new XAttribute("Condition",
-                        ca.Condition ?? DefaultCustomActionCondition((string?)FindFile(doc, ca.FileId)?.Parent?.Attribute("Id")))));
+                    new XAttribute("Condition", CustomActionCondition(
+                        ca.Condition, (string?)FindFile(doc, ca.FileId)?.Parent?.Attribute("Id")))));
             }
 
             string after = "InstallFinalize";
@@ -348,6 +352,59 @@ namespace AlliePack
             !string.IsNullOrWhiteSpace(req.Message)
                 ? req.Message!
                 : $"{req.Name} must be installed first. Install {req.Name}, then run this setup again.";
+
+        /// <summary>
+        /// onlyIf: a file search, and level 0 for the feature when it finds nothing.  Level 0 hides
+        /// the feature and keeps it from being installed, also in a silent install.  "NOT Installed"
+        /// limits that to a first install: in maintenance a level 0 feature would be left behind,
+        /// so one whose file has since gone must still be removable.
+        /// </summary>
+        internal static void AddOnlyIf(XDocument doc, XElement package, string featureId, string file, int index)
+        {
+            var feature = doc.Descendants(Wix + "Feature").FirstOrDefault(f => (string?)f.Attribute("Id") == featureId)
+                ?? throw new System.InvalidOperationException($"onlyIf '{file}': cannot find feature '{featureId}'.");
+            string property = "APONLYIF" + index;
+            var (directory, name) = SplitSearchPath(file);
+            package.Add(new XElement(Wix + "Property",
+                new XAttribute("Id", property),
+                new XAttribute("Secure", "yes"),
+                new XElement(Wix + "DirectorySearch",
+                    new XAttribute("Id", "apOnlyIf" + index + "Dir"),
+                    new XAttribute("Path", directory),
+                    new XAttribute("Depth", "0"),
+                    new XElement(Wix + "FileSearch",
+                        new XAttribute("Id", "apOnlyIf" + index + "File"),
+                        new XAttribute("Name", name)))));
+            feature.Add(new XElement(Wix + "Level",
+                new XAttribute("Value", "0"),
+                new XAttribute("Condition", $"NOT Installed AND NOT {property}")));
+        }
+
+        /// <summary>Directory and file name of a search path.  A folder property already ends with a
+        /// backslash, so "[AppDataFolder]\Vendor" becomes "[AppDataFolder]Vendor".</summary>
+        internal static (string Directory, string Name) SplitSearchPath(string path)
+        {
+            string p = path.Replace('/', '\\');
+            int cut = p.LastIndexOf('\\');
+            int close = p.StartsWith("[") ? p.IndexOf(']') : -1;
+            string directory = cut > close ? p.Substring(0, cut) : p.Substring(0, close + 1);
+            string name = p.Substring(cut > close ? cut + 1 : close + 1);
+            if (close > 0 && directory.Length > close + 1 && directory[close + 1] == '\\')
+                directory = directory.Remove(close + 1, 1);
+            return (directory, name);
+        }
+
+        /// <summary>Stands for "when: removed" until the file's component is known.</summary>
+        internal const string WhenRemoved = "<when removed>";
+
+        internal static string CustomActionCondition(string? condition, string? componentId)
+        {
+            if (condition == null) return DefaultCustomActionCondition(componentId);
+            if (condition != WhenRemoved) return condition;
+            // Installed now, absent when the transaction ends: uninstall, the removal half of an
+            // upgrade, and a modify that deselects the file's feature.
+            return string.IsNullOrEmpty(componentId) ? "REMOVE~=\"ALL\"" : $"?{componentId}=3 AND ${componentId}=2";
+        }
 
         /// <summary>Default customActions condition: the file's component is installed locally when
         /// this transaction ends, i.e. it is being installed now (install, repair) or is already

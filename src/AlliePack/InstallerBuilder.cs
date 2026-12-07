@@ -626,7 +626,8 @@ namespace AlliePack
             {
                 if (PinFileId(ca.File, "customActions") is string id)
                     extras.CustomActions.Add((id, ca.Args, ca.After,
-                        string.IsNullOrWhiteSpace(ca.Condition) ? null : ca.Condition,
+                        IsWhenRemoved(ca) ? InstallerExtras.WhenRemoved
+                            : string.IsNullOrWhiteSpace(ca.Condition) ? null : ca.Condition,
                         ca.Elevated, string.Equals(ca.OnError, "ignore", StringComparison.OrdinalIgnoreCase)));
             }
             foreach (var run in _config.RunAfterInstall)
@@ -668,6 +669,12 @@ namespace AlliePack
             }
             ValidateRequirements(_config.Requires);
             extras.Requirements.AddRange(_config.Requires);
+            ValidateOnlyIf(_config.Features, useCustomUi);
+            foreach (var fc in _config.Features.Where(f => f.OnlyIf != null))
+            {
+                var wixFeature = wixFeatures[fc.Id];
+                extras.OptionalFeatures.Add((() => wixFeature.Id, fc.OnlyIf!.File));
+            }
             if (!useCustomUi)
             {
                 if (!string.IsNullOrEmpty(_config.Ui.Banner))
@@ -2123,6 +2130,45 @@ Write-Host ""Done: $msiPath""
                 if (!string.Equals(ca.OnError, "fail", StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(ca.OnError, "ignore", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException($"{label}: onError: must be fail or ignore, not '{ca.OnError}'.");
+                if (!IsWhenRemoved(ca) && !string.Equals(ca.When, "installed", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"{label}: when: must be installed or removed, not '{ca.When}'.");
+                if (IsWhenRemoved(ca) && !string.IsNullOrWhiteSpace(ca.Condition))
+                    throw new InvalidOperationException($"{label}: use when: removed or condition:, not both.");
+                if (IsWhenRemoved(ca) && !BeforeRemoveFiles.Contains(ca.After))
+                    throw new InvalidOperationException(
+                        $"{label}: when: removed needs an after: that precedes RemoveFiles, where the program is deleted " +
+                        $"(one of {string.Join(", ", BeforeRemoveFiles)}), not '{ca.After}'.");
+            }
+        }
+
+        static readonly HashSet<string> BeforeRemoveFiles = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "InstallInitialize", "ProcessComponents", "UnpublishFeatures", "RemoveRegistryValues", "RemoveShortcuts",
+        };
+
+        static bool IsWhenRemoved(CustomActionConfig ca) =>
+            string.Equals(ca.When, "removed", StringComparison.OrdinalIgnoreCase);
+
+        internal static void ValidateOnlyIf(List<FeatureConfig> features, bool customUi)
+        {
+            foreach (var fc in features.Where(f => f.OnlyIf != null))
+            {
+                string label = $"Feature '{fc.Id}' onlyIf";
+                string file = fc.OnlyIf!.File;
+                if (string.IsNullOrWhiteSpace(file))
+                    throw new InvalidOperationException($"{label}: file: is required.");
+                if (file.IndexOfAny(new[] { '*', '?' }) >= 0)
+                    throw new InvalidOperationException($"{label}: file: '{file}' must not contain wildcards.");
+                bool rooted = (file.StartsWith("[") && file.IndexOf(']') > 1)
+                    || (file.Length > 3 && char.IsLetter(file[0]) && file[1] == ':' && (file[2] == '\\' || file[2] == '/'));
+                if (!rooted || InstallerExtras.SplitSearchPath(file).Name.Length == 0)
+                    throw new InvalidOperationException(
+                        $"{label}: file: '{file}' must be a full path to a file, starting with a folder property such as [AppDataFolder] or a drive.");
+                if (file.StartsWith("[INSTALLDIR]", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(
+                        $"{label}: file: cannot use [INSTALLDIR]; the search runs before the install folder is known.");
+                if (customUi)
+                    throw new InvalidOperationException($"{label}: needs ui.type: standard.");
             }
         }
 
@@ -3373,7 +3419,7 @@ Write-Host ""Done: $msiPath""
                 foreach (var ca in _config.CustomActions)
                     Console.WriteLine($"  {ca.File} {ca.Args}  after {ca.After}, " +
                         $"{(ca.Elevated ? "elevated" : "as the user")}, on error {ca.OnError}, " +
-                        $"if {(string.IsNullOrWhiteSpace(ca.Condition) ? "the file is installed (default)" : ca.Condition)}");
+                        $"if {(IsWhenRemoved(ca) ? "the file is being removed" : string.IsNullOrWhiteSpace(ca.Condition) ? "the file is installed (default)" : ca.Condition)}");
             }
 
             if (_config.CopyFiles.Any())
@@ -3492,6 +3538,8 @@ Write-Host ""Done: $msiPath""
                     Console.WriteLine($"  [{fc.Id}]  name={fc.Name}  default={defaultLabel}  display={fc.Display}");
                     if (!string.IsNullOrEmpty(fc.Description))
                         Console.WriteLine($"    description: {fc.Description}");
+                    if (fc.OnlyIf != null)
+                        Console.WriteLine($"    only if    : {fc.OnlyIf.File} exists");
                     if (fc.Structure.Any())
                         Console.WriteLine($"    structure  : {fc.Structure.Count} element(s)");
                     if (fc.Shortcuts.Any())
