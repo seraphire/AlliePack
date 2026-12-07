@@ -286,6 +286,7 @@ finish before the install does, or that needs to write per-machine locations; us
 | `condition` | string | the file is installed | MSI condition. The default (`$Comp=3 OR (?Comp=3 AND $Comp<>2)` on the file's component) runs on install, repair and modify while the file is installed; never on uninstall, and never when the file belongs to an optional feature that is not selected |
 | `elevated` | bool | `true` | `true` runs as LocalSystem (`Impersonate="no"`) in a per-machine install; `false` runs as the installing user |
 | `onError` | `fail` or `ignore` | `fail` | `fail`: a non-zero exit code rolls the install back.  `ignore`: the exit code is not checked |
+| `when` | `installed` or `removed` | `installed` | `installed`: the default condition above.  `removed`: the file is being removed, by an uninstall, an upgrade, or a modify that deselects its feature.  Needs `after: InstallInitialize` (or another action before `RemoveFiles`); not combined with `condition` |
 
 ```yaml
 customActions:
@@ -299,7 +300,7 @@ customActions:
   - file: "[INSTALLDIR]\\MyTool.exe"
     args: "/remove"
     after: InstallInitialize
-    condition: 'REMOVE~="ALL"'
+    when: removed
 ```
 
 An action that runs on uninstall must use `after: InstallInitialize` (or another action before
@@ -524,12 +525,27 @@ Optional selectable installer features shown as checkboxes in the installer UI.
 | `description` | string | Shown when feature is selected in UI |
 | `default` | bool | Whether checked by default. Default: `true` |
 | `display` | string | `collapse` (default), `expand`, or `hidden` |
+| `onlyIf.file` | string | Offer the feature only if this file exists on the target machine. A full path starting with a folder property or a drive, e.g. `[AppDataFolder]\\Vendor\\Product.cfg`. See below. |
 | `structure` | list | StructureElement list for this feature's files |
 | `shortcuts` | list | Shortcuts installed with this feature |
 | `environment` | list | Environment variables for this feature |
 | `registry` | list | Registry entries for this feature |
 | `services` | list | Services installed with this feature |
 | `groups` | list | File groups for this feature |
+
+`onlyIf` searches before the first install (WiX `DirectorySearch` and `FileSearch`). When the file is
+missing, the feature is not shown and not installed, in a silent install either. The check is not
+repeated in repair, modify or uninstall, so a feature can be removed after its file has gone. It needs
+`ui.type: standard`.
+
+```yaml
+features:
+  - id: GmStudio
+    name: "Use with gmStudio"
+    default: false
+    onlyIf:
+      file: "[AppDataFolder]\\GreatMigrations\\gmStudio.cfg"
+```
 
 ---
 

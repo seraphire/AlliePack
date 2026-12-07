@@ -521,6 +521,12 @@ namespace AlliePack
         // fail: a non-zero exit code rolls the install back.  ignore: the exit code is not checked.
         [YamlMember(Alias = "onError")]
         public string OnError { get; set; } = "fail";
+
+        // installed: the default condition above.  removed: the file is being removed (uninstall,
+        // or its feature is deselected in a modify); needs an after: that precedes RemoveFiles.
+        // Not combined with condition:.
+        [YamlMember(Alias = "when")]
+        public string When { get; set; } = "installed";
     }
 
     public class RunAfterInstallConfig
@@ -1203,6 +1209,14 @@ namespace AlliePack
     //          selected when the dialog first opens
     // -----------------------------------------------------------------------
 
+    public class FeatureOnlyIfConfig
+    {
+        // Full path of a file that must exist, e.g. [AppDataFolder]\\Vendor\\Product.cfg.
+        // Starts with a Windows Installer folder property or a drive.
+        [YamlMember(Alias = "file")]
+        public string File { get; set; } = string.Empty;
+    }
+
     public class FeatureConfig
     {
         // Short identifier used internally; not shown to the user.
@@ -1224,6 +1238,10 @@ namespace AlliePack
         // Initial tree node state: collapse (default) | expand | hidden.
         [YamlMember(Alias = "display")]
         public string Display { get; set; } = "collapse";
+
+        // Offer the feature only when something is found on the target machine (AppSearch).
+        [YamlMember(Alias = "onlyIf")]
+        public FeatureOnlyIfConfig? OnlyIf { get; set; }
 
         [YamlMember(Alias = "structure")]
         public List<StructureElement> Structure { get; set; } = new();
