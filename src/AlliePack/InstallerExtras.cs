@@ -192,13 +192,12 @@ namespace AlliePack
         }
 
         /// <summary>
-        /// Each copy gets its own component (apCopyN) beside the anchor file's component, in the
-        /// same features: the CopyFile, a RemoveFile on uninstall, and a registry key path.  That
-        /// component being installed is the record that this product made the copy, so uninstall
-        /// deletes only a copy this product (or an earlier version of it) created.  The apCopyCheck
-        /// script (CopyFilesCheck.js) runs after CostFinalize, when the folders are final, and
-        /// turns the component off when the source is missing or a foreign file already has the
-        /// destination name.  See issue #60 and the notes in the script.
+        /// Each copy gets its own component (apCopyN) beside the anchor file's component: the CopyFile,
+        /// a RemoveFile on uninstall, and a registry key path.  That component being installed is the
+        /// record that this product made the copy, so uninstall deletes only a copy this product (or
+        /// an earlier version of it) created.  It is in a hidden feature of its own that nothing
+        /// selects but the apCopyCheck script (CopyFilesCheck.js), which runs when the folders and the
+        /// other features' states are final.  See issues #60 and #62 and the notes in the script.
         /// </summary>
         void AddCopyFiles(XDocument doc, XElement package, List<(XElement Component, string DirId)> copyTargets)
         {
@@ -247,28 +246,50 @@ namespace AlliePack
                     component.Add(new XAttribute("Directory", direct.Value));
                 anchor.AddAfterSelf(component);
 
-                // Same features as the anchor.
-                var refs = doc.Descendants(Wix + "ComponentRef")
-                    .Where(r => (string?)r.Attribute("Id") == anchorId).ToList();
-                foreach (var r in refs)
-                    r.AddAfterSelf(new XElement(Wix + "ComponentRef", new XAttribute("Id", id)));
-                if (refs.Count == 0 && anchor.Parent?.Name != Wix + "Feature")
-                    throw new System.InvalidOperationException(
-                        $"copyFiles '{destinationName}': cannot find the feature of component '{anchorId}'.");
+                // Level above any INSTALLLEVEL in use: only the check selects it.
+                package.Add(new XElement(Wix + "Feature",
+                    new XAttribute("Id", id),
+                    new XAttribute("Title", id),
+                    new XAttribute("Level", "32767"),
+                    new XAttribute("Display", "hidden"),
+                    new XAttribute("AllowAdvertise", "no"),
+                    new XElement(Wix + "ComponentRef", new XAttribute("Id", id))));
 
-                entries.Add($"apCheckCopy({JsString(id)}, {JsString(dirId)}, {JsString(sourceName)}, {JsString(destinationName)});");
+                entries.Add($"apCheckCopy({JsString(id)}, {JsString(anchorId)}, {JsString(dirId)}, {JsString(sourceName)}, {JsString(destinationName)});");
             }
 
             package.Add(new XElement(Wix + "CustomAction",
                 new XAttribute("Id", "apCopyCheck"),
                 new XAttribute("Script", "jscript"),
                 new XCData(CopyFilesCheckScript(entries))));
-            // After CostFinalize: directory properties hold the final paths, and component states
-            // may still be changed.  Execute sequence only, so a silent install runs it too.
+            // After CostFinalize: directory properties hold the final paths, and feature states may
+            // still be changed.  After MigrateFeatureStates too, which would otherwise overrule the
+            // check in an upgrade.  Execute sequence only, so a silent install runs it too.
             GetOrAdd(package, "InstallExecuteSequence").Add(new XElement(Wix + "Custom",
                 new XAttribute("Action", "apCopyCheck"),
-                new XAttribute("After", "CostFinalize"),
+                new XAttribute("After", "MigrateFeatureStates"),
                 new XAttribute("Condition", "NOT REMOVE~=\"ALL\"")));
+        }
+
+        /// <summary>
+        /// WiX takes a script custom action's text only from a file (ScriptSourceFile), not from the
+        /// element.  Writes each inline script to <paramref name="directory"/> and points its action
+        /// there.  Runs last, when nothing changes the script any more: Id shortening edits it.
+        /// </summary>
+        /// <param name="relative">Write the bare file name, for a source compiled from that directory.</param>
+        internal static void MoveScriptsToFiles(XDocument doc, string directory, bool relative)
+        {
+            foreach (var action in doc.Descendants(Wix + "CustomAction")
+                .Where(a => a.Attribute("Script") != null && a.Attribute("ScriptSourceFile") == null).ToList())
+            {
+                string name = (string?)action.Attribute("Id")
+                    + ((string?)action.Attribute("Script") == "vbscript" ? ".vbs" : ".js");
+                string path = System.IO.Path.Combine(directory, name);
+                System.IO.Directory.CreateDirectory(directory);
+                System.IO.File.WriteAllText(path, action.Value);
+                action.RemoveNodes();
+                action.SetAttributeValue("ScriptSourceFile", relative ? name : path);
+            }
         }
 
         internal static string CopyFilesCheckScript(IEnumerable<string> entries)

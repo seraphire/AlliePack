@@ -245,8 +245,12 @@ namespace AlliePack.Tests
             Assert.Equal("INSTALLDIR\\VB6Ex-Host.exe", (string?)reg.Attribute("Name"));
             Assert.Equal("[INSTALLDIR]VB6Ex-Host.exe", (string?)reg.Attribute("Value"));
 
-            // Follows the anchor's features, every one of them.
-            Assert.Equal(new[] { "Main", "Extra" }, FeaturesOf(doc, "apCopy1"));
+            // A hidden feature of its own that only the check selects.  In the anchor's feature, a
+            // copy that is not made would keep the anchor file from being uninstalled (#62).
+            Assert.Equal(new[] { "apCopy1" }, FeaturesOf(doc, "apCopy1"));
+            var feature = doc.Descendants(Wix + "Feature").Single(f => (string?)f.Attribute("Id") == "apCopy1");
+            Assert.Equal("32767", (string?)feature.Attribute("Level"));
+            Assert.Equal("hidden", (string?)feature.Attribute("Display"));
         }
 
         [Fact]
@@ -266,7 +270,7 @@ namespace AlliePack.Tests
         }
 
         [Fact]
-        public void CopyFiles_SchedulesOwnershipCheckAfterCostFinalize()
+        public void CopyFiles_SchedulesOwnershipCheckWhenStatesAreFinal()
         {
             var doc = TwoFileDoc("INSTALLDIR", "BINDIR");
             var extras = new InstallerExtras();
@@ -277,8 +281,8 @@ namespace AlliePack.Tests
             var ca = doc.Descendants(Wix + "CustomAction").Single(c => (string?)c.Attribute("Id") == "apCopyCheck");
             Assert.Equal("jscript", (string?)ca.Attribute("Script"));
             string script = ca.Value;
-            Assert.Contains("apCheckCopy(\"apCopy1\", \"INSTALLDIR\", \"VB6.EXE\", \"VB6Ex-Host.exe\");", script);
-            Assert.Contains("apCheckCopy(\"apCopy2\", \"BINDIR\", \"a\\\"b\\u005b1\\u005d.exe\", \"c.exe\");", script);
+            Assert.Contains("apCheckCopy(\"apCopy1\", \"Component.A\", \"INSTALLDIR\", \"VB6.EXE\", \"VB6Ex-Host.exe\");", script);
+            Assert.Contains("apCheckCopy(\"apCopy2\", \"Component.B\", \"BINDIR\", \"a\\\"b\\u005b1\\u005d.exe\", \"c.exe\");", script);
             Assert.DoesNotContain("/*COPIES*/", script);
             // Windows Installer could format bracketed names in the script text.
             Assert.DoesNotContain("[", script);
@@ -286,7 +290,7 @@ namespace AlliePack.Tests
 
             var custom = doc.Descendants(Wix + "Custom").Single(c => (string?)c.Attribute("Action") == "apCopyCheck");
             Assert.Equal("InstallExecuteSequence", custom.Parent!.Name.LocalName);
-            Assert.Equal("CostFinalize", (string?)custom.Attribute("After"));
+            Assert.Equal("MigrateFeatureStates", (string?)custom.Attribute("After"));
             Assert.Equal("NOT REMOVE~=\"ALL\"", (string?)custom.Attribute("Condition"));
         }
 
@@ -308,21 +312,37 @@ namespace AlliePack.Tests
             Assert.Equal($"[{shortDir}]VB6Ex-Host.exe",
                 (string?)ComponentById(doc, "apCopy1").Element(Wix + "RegistryValue")!.Attribute("Value"));
             string script = doc.Descendants(Wix + "CustomAction").Single().Value;
-            Assert.Contains($"apCheckCopy(\"apCopy1\", \"{shortDir}\", ", script);
+            Assert.Contains($"apCheckCopy(\"apCopy1\", \"Component.A\", \"{shortDir}\", ", script);
             Assert.DoesNotContain(longDir, script);
             Assert.DoesNotContain("[", script);
         }
 
-        [Fact]
-        public void CopyFiles_AnchorInNoFeature_Throws()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void CopyFiles_ScriptIsMovedToAFile(bool relative)
         {
-            var doc = TwoFileDoc("INSTALLDIR", "BINDIR");
-            doc.Descendants(Wix + "Feature").Remove();
-            var extras = new InstallerExtras();
-            extras.CopyFiles.Add(("apFile1", "VB6.EXE", "VB6Ex-Host.exe", "[INSTALLDIR]\\A.exe"));
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "alliepack-script-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var doc = TwoFileDoc("INSTALLDIR", "BINDIR");
+                var extras = new InstallerExtras();
+                extras.CopyFiles.Add(("apFile1", "VB6.EXE", "VB6Ex-Host.exe", "[INSTALLDIR]\\A.exe"));
+                extras.Apply(doc);
+                string script = doc.Descendants(Wix + "CustomAction").Single().Value;
 
-            var ex = Assert.Throws<System.InvalidOperationException>(() => extras.Apply(doc));
-            Assert.Contains("cannot find the feature of component 'Component.A'", ex.Message);
+                InstallerExtras.MoveScriptsToFiles(doc, dir, relative);
+
+                var ca = doc.Descendants(Wix + "CustomAction").Single();
+                string path = System.IO.Path.Combine(dir, "apCopyCheck.js");
+                Assert.Equal(relative ? "apCopyCheck.js" : path, (string?)ca.Attribute("ScriptSourceFile"));
+                Assert.Empty(ca.Nodes());   // WiX rejects text in the element
+                Assert.Equal(script, System.IO.File.ReadAllText(path));
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+            }
         }
 
         [Fact]

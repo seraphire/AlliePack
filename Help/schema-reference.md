@@ -332,7 +332,8 @@ xmlEdits:
 ## `copyFiles:`
 
 Copy a file that is already on the target machine, but not part of the install, to a new name in
-the same folder.  Each entry gets its own component, in the same features as `file`, holding a WiX
+the same folder.  Each entry gets its own component, in a hidden feature that is installed and
+removed with `file`, holding a WiX
 `CopyFile` (MoveFile table, copy option), a `RemoveFile` on uninstall and a registry key path under
 `HKMU\Software\AlliePack\CopyFiles\<upgradeCode>`.  That component is installed only when this
 product makes the copy, so uninstall deletes only a copy the product created.

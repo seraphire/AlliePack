@@ -12,8 +12,8 @@ namespace AlliePack.Tests
 {
     /// <summary>
     /// copyFiles compiled into a real MSI (issue #60): the copy and its removal live in their own
-    /// component, in the anchor's feature, and the JScript ownership check is sequenced after
-    /// CostFinalize.  Install-time behaviour (fresh, foreign file, repair, major upgrade) still
+    /// component and feature, and the JScript ownership check is sequenced after CostFinalize and
+    /// MigrateFeatureStates.  Install-time behaviour (fresh, foreign file, repair, major upgrade) still
     /// needs a Windows machine; test/copyfiles-check covers the check's decisions.
     /// </summary>
     public class CopyFilesMsiTests : IDisposable
@@ -55,6 +55,7 @@ namespace AlliePack.Tests
             var extras = new InstallerExtras();
             extras.CopyFiles.Add(("apFile1", "VB6.EXE", "VB6Ex-Host.exe", "[INSTALLDIR]\\App.exe"));
             project.WixSourceGenerated += extras.Apply;
+            project.WixSourceGenerated += doc => InstallerExtras.MoveScriptsToFiles(doc, _dir, relative: false);
 
             // Drop the dialog set so the compile does not depend on WixToolset.UI.wixext.
             project.WixSourceGenerated += doc =>
@@ -93,11 +94,9 @@ namespace AlliePack.Tests
         }
 
         [WixRequiredFact]
-        public void Msi_CopyAndRemovalAreInTheirOwnComponent_InTheAnchorsFeature()
+        public void Msi_CopyAndRemovalAreInTheirOwnComponentAndFeature()
         {
             using var inspector = new Inspector(BuildMsi());
-            string anchor = inspector.Files.Single(f => f.FileKey == "apFile1").ComponentKey;
-
             var move = inspector.Query("SELECT `Component_`, `SourceName`, `DestName`, `Options` FROM `MoveFile`").Single();
             Assert.Equal("apCopy1", (string)move["Component_"]!);
             Assert.Equal("VB6.EXE", (string)move["SourceName"]!);
@@ -117,15 +116,13 @@ namespace AlliePack.Tests
             Assert.Equal(-1, Convert.ToInt32(reg["Root"]));   // HKMU
             Assert.Equal("apCopy1", (string)reg["Component_"]!);
 
-            var features = inspector.Query("SELECT `Feature_`, `Component_` FROM `FeatureComponents`").ToList();
-            var anchorFeatures = features.Where(f => (string)f["Component_"]! == anchor).Select(f => (string)f["Feature_"]!).ToList();
-            var copyFeatures   = features.Where(f => (string)f["Component_"]! == "apCopy1").Select(f => (string)f["Feature_"]!).ToList();
-            Assert.NotEmpty(copyFeatures);
-            Assert.Equal(anchorFeatures.OrderBy(x => x), copyFeatures.OrderBy(x => x));
+            var features = inspector.Query("SELECT `Feature_`, `Component_` FROM `FeatureComponents`")
+                .Where(f => (string)f["Component_"]! == "apCopy1").Select(f => (string)f["Feature_"]!);
+            Assert.Equal(new[] { "apCopy1" }, features);
         }
 
         [WixRequiredFact]
-        public void Msi_OwnershipCheck_IsInlineJScript_AfterCostFinalize()
+        public void Msi_OwnershipCheck_IsStoredJScript_WhenStatesAreFinal()
         {
             using var inspector = new Inspector(BuildMsi());
 
@@ -139,7 +136,8 @@ namespace AlliePack.Tests
                 .ToDictionary(r => (string)r["Action"]!);
             int check = Convert.ToInt32(seq["apCopyCheck"]["Sequence"]);
             Assert.True(check > Convert.ToInt32(seq["CostFinalize"]["Sequence"]));
-            Assert.True(check < Convert.ToInt32(seq["InstallInitialize"]["Sequence"]));
+            Assert.True(check > 1200);   // where WiX puts MigrateFeatureStates, in this package or not
+            Assert.True(check < Convert.ToInt32(seq["InstallValidate"]["Sequence"]));
             Assert.True(check < Convert.ToInt32(seq["MoveFiles"]["Sequence"]));
             Assert.Equal("NOT REMOVE~=\"ALL\"", (string?)seq["apCopyCheck"]["Condition"]);
         }
