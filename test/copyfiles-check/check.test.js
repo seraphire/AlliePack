@@ -4,7 +4,7 @@
 //   node test/copyfiles-check/check.test.js
 //
 // Node is not the MSI script host: JScript's assignment to a parameterised COM property
-// (Session.ComponentRequestState(c) = 2) is rewritten into a call before the script runs.
+// (Session.FeatureRequestState(f) = 2) is rewritten into a call before the script runs.
 // This checks the decision logic only; the real install behaviour needs Windows.
 "use strict";
 const fs = require("fs");
@@ -14,18 +14,20 @@ const assert = require("assert");
 const source = fs.readFileSync(path.join(__dirname, "../../src/AlliePack/CopyFilesCheck.js"), "utf8")
     .replace("rec.StringData(0) = ", "rec.setStringData(0, ")
     .replace(/(rec\.setStringData\(0, [^;]*);/, "$1);")
-    .replace("Session.ComponentRequestState(component) = 2;", "Session.setComponentRequestState(component, 2);");
+    .replace("Session.FeatureRequestState(feature) = state;", "Session.setFeatureRequestState(feature, state);");
 
 const DIR = "C:\\VB6\\";
-const COPIES = 'apCheckCopy("apCopy1", "INSTALLDIR", "VB6.EXE", "VB6Ex-Host.exe");';
+const COPIES = 'apCheckCopy("apCopy1", "Anchor", "INSTALLDIR", "VB6.EXE", "VB6Ex-Host.exe");';
 
 // files: existing paths.  oldProducts: { code: { rows, components, paths } } where rows are the old
 // package's RemoveFile rows [ComponentId, FileName, DirProperty, InstallMode], components its
 // Component rows [ComponentId, Attributes, KeyPath, Directory_], and paths the key paths of the
 // components that product has installed.
-function run({ files = [], requested = 3, installed = null, upgrade = [], oldProducts = {}, failPackage = false }) {
+// maintenance: the product is installed.  anchor / copy: [installed now, requested] component states
+// (3 = local, 2 = absent, null = no change).  selected: what the check asked of the copy's feature.
+function run({ files = [], maintenance = false, anchor = [null, 3], copy = [null, null], upgrade = [], oldProducts = {}, failPackage = false }) {
     const existing = new Set(files.map(f => f.toUpperCase()));
-    const absent = [];
+    let selected = null;
     const log = [];
     const installer = {
         CreateRecord: () => ({ setStringData: (i, v) => { log.push(v); } }),
@@ -53,25 +55,26 @@ function run({ files = [], requested = 3, installed = null, upgrade = [], oldPro
                 },
             };
         },
-        ComponentPath: (code, componentId) => (oldProducts[code].paths || {})[componentId] || "",
+        ComponentPath: (code, componentId) => (oldProducts[code].paths || {})[componentId],   // undefined when not installed, like the real one
     };
     function record(row) {
         return { StringData: n => String(row[n - 1]), IntegerData: n => Number(row[n - 1]) };
     }
     const Session = {
         Installer: installer,
-        Property: name => name === "INSTALLDIR" ? DIR : name === "WIX_UPGRADE_DETECTED" ? upgrade.join(";") : "",
+        Property: name => name === "INSTALLDIR" ? DIR : name === "WIX_UPGRADE_DETECTED" ? upgrade.join(";")
+            : name === "Installed" && maintenance ? "00:00:00" : "",
         EvaluateCondition: cond => {
-            const m = /^([$?])(\w+)=3$/.exec(cond);
+            const m = /^([$?])(Anchor|apCopy1)=([23])$/.exec(cond);
             assert(m, cond);
-            const state = m[1] === "$" ? requested : installed;
-            return state === 3 ? 1 : 0;
+            const state = (m[2] === "Anchor" ? anchor : copy)[m[1] === "?" ? 0 : 1];
+            return state === Number(m[3]) ? 1 : 0;
         },
         Message: () => 0,
-        setComponentRequestState: (c, s) => { assert.strictEqual(s, 2); absent.push(c); },
+        setFeatureRequestState: (f, s) => { assert.strictEqual(f, "apCopy1"); selected = s; },
     };
     new Function("Session", source.replace("/*COPIES*/", COPIES))(Session);
-    return { copied: absent.length === 0, log };
+    return { copied: selected === 3, selected, log };
 }
 
 const SRC = DIR + "VB6.EXE", DEST = DIR + "VB6Ex-Host.exe";
@@ -106,13 +109,31 @@ const cases = {
         assert(/already exists and is not this product's/.test(r.log.join()));
     },
     "repair, copy is ours: kept"() {
-        assert(run({ files: [SRC, DEST], installed: 3 }).copied);
+        assert.strictEqual(run({ files: [SRC, DEST], maintenance: true, anchor: [3, 3], copy: [3, 3] }).selected, null);
     },
     "repair after the copy was deleted: copied again"() {
-        assert(run({ files: [SRC], installed: 3 }).copied);
+        assert.strictEqual(run({ files: [SRC], maintenance: true, anchor: [3, 3], copy: [3, 3] }).selected, null);
     },
-    "component not being installed (feature off, uninstall): untouched"() {
-        assert(run({ files: [SRC, DEST], requested: 2 }).copied);
+    "repair, no copy was made: still none, even if it is possible now"() {
+        assert.strictEqual(run({ files: [SRC], maintenance: true, anchor: [3, 3] }).selected, null);
+    },
+    "anchor's feature not selected: nothing to do"() {
+        assert.strictEqual(run({ files: [SRC], anchor: [null, null] }).selected, null);
+    },
+    "anchor's feature not selected, copy asked for (ADDLOCAL): refused"() {
+        assert.strictEqual(run({ files: [SRC], anchor: [null, null], copy: [null, 3] }).selected, 2);
+    },
+    "copy asked for (ADDLOCAL=ALL) over a foreign file: refused"() {
+        assert.strictEqual(run({ files: [SRC, DEST], copy: [null, 3] }).selected, 2);
+    },
+    "modify removes the anchor's feature: the copy goes too"() {
+        assert.strictEqual(run({ files: [SRC, DEST], maintenance: true, anchor: [3, 2], copy: [3, null] }).selected, 2);
+    },
+    "modify adds the anchor's feature: copies"() {
+        assert(run({ files: [SRC], maintenance: true, anchor: [2, 3], copy: [2, null] }).copied);
+    },
+    "modify of another feature: copy untouched"() {
+        assert.strictEqual(run({ files: [SRC, DEST], maintenance: true, anchor: [3, null], copy: [3, null] }).selected, null);
     },
     "major upgrade from a version that made the copy: copied again"() {
         assert(run({ files: [SRC, DEST], upgrade: [OLD], oldProducts: { [OLD]: oldOwner(true) } }).copied);

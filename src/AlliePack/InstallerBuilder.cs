@@ -783,7 +783,23 @@ namespace AlliePack
                     SigningHelper.SignFiles(_signPlan!, signing.Provider, _resolver, _options.IsVerbose);
                 }
 
-                string msiPath = project.BuildMsi();
+                // A kept WXS needs its scripts beside it; otherwise they go with the build.
+                bool keepScripts = project.PreserveTempFiles;
+                string scriptDir = keepScripts
+                    ? Path.GetFullPath(string.IsNullOrEmpty(project.OutDir) ? "." : project.OutDir)
+                    : Path.Combine(Path.GetTempPath(), "AlliePack-" + Guid.NewGuid().ToString("N"));
+                project.WixSourceGenerated += doc => InstallerExtras.MoveScriptsToFiles(doc, scriptDir, relative: false);
+
+                string msiPath;
+                try
+                {
+                    msiPath = project.BuildMsi();
+                }
+                finally
+                {
+                    if (!keepScripts && Directory.Exists(scriptDir))
+                        Directory.Delete(scriptDir, true);
+                }
 
                 if (extras.LaunchOnExit != null && System.IO.File.Exists(msiPath))
                 {
@@ -878,6 +894,8 @@ namespace AlliePack
                 // would let the user deselect core content like README.txt in the feature
                 // tree UI.  Overriding to "no" enforces the intended semantics.
                 RequireRootFeature(doc);
+
+                InstallerExtras.MoveScriptsToFiles(doc, exportDir, relative: true);
             };
 
             // Generate the WXS.  WixSharp uses project.OutDir + project.OutFileName to
